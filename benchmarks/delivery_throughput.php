@@ -41,6 +41,8 @@ config([
     'database.default' => 'sqlite',
     'database.connections.sqlite.database' => $dbPath,
     'queue.default' => 'sync',
+    // The echo server listens on loopback, which deliveries block by default.
+    'hook_relay.allow_private_networks' => true,
 ]);
 DB::purge('sqlite');
 Artisan::call('migrate', ['--force' => true, '--database' => 'sqlite']);
