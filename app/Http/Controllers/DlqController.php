@@ -20,11 +20,9 @@ class DlqController extends Controller
 
     public function requeue(Delivery $delivery): RedirectResponse
     {
-        if ($delivery->status !== Delivery::STATUS_DEAD) {
+        if (! $delivery->requeue()) {
             return redirect('/dlq')->with('error', 'Only dead deliveries can be requeued.');
         }
-
-        $delivery->requeue();
 
         return redirect('/dlq')->with('status', 'Requeued 1 delivery.');
     }
@@ -36,8 +34,9 @@ class DlqController extends Controller
         Delivery::where('status', Delivery::STATUS_DEAD)
             ->chunkById(100, function ($deliveries) use (&$count) {
                 foreach ($deliveries as $delivery) {
-                    $delivery->requeue();
-                    $count++;
+                    if ($delivery->requeue()) {
+                        $count++;
+                    }
                 }
             });
 

@@ -59,20 +59,39 @@ class Delivery extends Model
     }
 
     /**
-     * Return a delivery to the queue with a fresh attempt budget. Lifetime
+     * Return a dead delivery to the queue with a fresh attempt budget. Lifetime
      * attempt_count and all prior attempt rows are preserved for the audit trail.
+     *
+     * The dead -> pending transition is a single conditional UPDATE, so two
+     * concurrent requeues (a double-submitted form, overlapping "requeue all"
+     * runs) cannot both win and dispatch two jobs for the same delivery.
+     * Returns false when the delivery was no longer dead.
      */
-    public function requeue(): void
+    public function requeue(): bool
     {
-        $this->forceFill([
-            'status' => self::STATUS_PENDING,
-            'next_attempt_at' => null,
-            'max_attempts' => config('hook_relay.delivery_max_attempts'),
-        ])->save();
+        $now = $this->freshTimestamp();
+
+        $won = static::query()
+            ->whereKey($this->getKey())
+            ->where('status', self::STATUS_DEAD)
+            ->update([
+                'status' => self::STATUS_PENDING,
+                'next_attempt_at' => null,
+                'max_attempts' => config('hook_relay.delivery_max_attempts'),
+                'updated_at' => $now,
+            ]) === 1;
+
+        if (! $won) {
+            return false;
+        }
+
+        $this->refresh();
 
         DeliverEvent::dispatch($this);
 
         Log::info('delivery.requeued', ['delivery_id' => $this->id]);
+
+        return true;
     }
 
     public function event(): BelongsTo
