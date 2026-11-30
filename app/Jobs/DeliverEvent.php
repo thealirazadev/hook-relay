@@ -23,9 +23,6 @@ class DeliverEvent implements ShouldQueue
     /** First 2048 bytes of a response body are stored. */
     private const EXCERPT_BYTES = 2048;
 
-    /** Headroom beyond the HTTP timeout for signing, recording and bookkeeping. */
-    private const TIMEOUT_HEADROOM_SECONDS = 15;
-
     public int $tries;
 
     /**
@@ -172,7 +169,8 @@ class DeliverEvent implements ShouldQueue
      */
     public static function staleClaimSeconds(): int
     {
-        return (int) config('hook_relay.delivery_timeout_seconds') + self::TIMEOUT_HEADROOM_SECONDS;
+        // 15s of headroom beyond the HTTP timeout for signing, recording and bookkeeping.
+        return (int) config('hook_relay.delivery_timeout_seconds') + 15;
     }
 
     private function elapsedMs(float $start): int
