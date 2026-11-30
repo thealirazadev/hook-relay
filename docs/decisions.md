@@ -146,7 +146,8 @@ and on the destination responses recorded per delivery attempt.
 
 Bug found in review: `DeliverEvent` flattened response headers with its own helper instead of
 `HeaderFilter`, so a destination's `Set-Cookie` session token landed in `delivery_attempts` and on the
-delivery detail page. Response headers now go through the same filter, and a one-off migration
+delivery detail page. `DeliveryAttempt` now runs response headers through the same filter whenever
+it is saved, so the rule holds at the storage boundary for any writer, and a one-off migration
 removes denylisted keys from attempts recorded before the fix.
 
 Index filters are sanitized inline (integer casts, a date parser that returns null on bad input,

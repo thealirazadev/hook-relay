@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\HeaderFilter;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,20 @@ class DeliveryAttempt extends Model
         'response_status' => 'integer',
         'duration_ms' => 'integer',
     ];
+
+    /**
+     * Response headers come from the destination and can carry session cookies
+     * or auth challenges. They pass through the same denylist as inbound request
+     * headers here, at the storage boundary, so no writer can persist them.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (DeliveryAttempt $attempt) {
+            if (is_array($attempt->response_headers)) {
+                $attempt->response_headers = app(HeaderFilter::class)->filter($attempt->response_headers);
+            }
+        });
+    }
 
     public function delivery(): BelongsTo
     {
