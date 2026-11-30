@@ -164,8 +164,8 @@ user can do everything.
 | GET | `/deliveries` | Paginated index; filters: `status`, `source_id`, `destination_id`. |
 | GET | `/deliveries/{ulid}` | Delivery detail with full attempt history. |
 | GET | `/dlq` | Dead deliveries only, newest first. |
-| POST | `/dlq/{ulid}/requeue` | Requeue one dead delivery. |
-| POST | `/dlq/requeue-all` | Requeue every dead delivery (dispatched in chunks of 100). |
+| POST | `/dlq/{ulid}/requeue` | Requeue one dead delivery. Refused when its destination has been deleted. |
+| POST | `/dlq/requeue-all` | Requeue every dead delivery whose destination still exists (dispatched in chunks of 100); the flash message counts any skipped. |
 | GET | `/up` | Framework health check (public, no body contract). |
 
 Access summary: `POST /ingest/{key}` and `GET /up` are the only routes reachable without a

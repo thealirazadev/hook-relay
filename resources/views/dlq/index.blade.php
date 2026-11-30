@@ -10,7 +10,7 @@
                 <summary class="btn btn-danger">Requeue all</summary>
                 <form method="POST" action="{{ url('/dlq/requeue-all') }}" class="confirm-body">
                     @csrf
-                    <span class="small">Requeue every dead delivery?</span>
+                    <span class="small">Requeue every dead delivery whose destination still exists?</span>
                     <button type="submit" class="btn btn-danger">Confirm requeue all</button>
                 </form>
             </details>
@@ -44,14 +44,23 @@
                                     <a href="{{ url('/deliveries/'.$delivery->id) }}">{{ Str::limit($delivery->id, 12, '…') }}</a>
                                 </td>
                                 <td>{{ $delivery->event?->source?->name ?? '—' }}</td>
-                                <td class="mono truncate" title="{{ $delivery->destination?->url }}">{{ $delivery->destination?->name ?? '—' }}</td>
+                                <td class="mono truncate" title="{{ $delivery->destination?->url }}">
+                                    {{ $delivery->destination?->name ?? '—' }}
+                                    @if ($delivery->destination?->trashed())
+                                        <span class="muted small">(deleted)</span>
+                                    @endif
+                                </td>
                                 <td class="num">{{ $delivery->attempt_count }}</td>
                                 <td class="muted small">{{ $delivery->last_attempted_at?->format('Y-m-d H:i:s') ?? '—' }}</td>
                                 <td>
-                                    <form method="POST" action="{{ url('/dlq/'.$delivery->id.'/requeue') }}">
-                                        @csrf
-                                        <button type="submit" class="btn btn-secondary btn-sm">Requeue</button>
-                                    </form>
+                                    @if ($delivery->destination === null || $delivery->destination->trashed())
+                                        <span class="muted small">Destination deleted</span>
+                                    @else
+                                        <form method="POST" action="{{ url('/dlq/'.$delivery->id.'/requeue') }}">
+                                            @csrf
+                                            <button type="submit" class="btn btn-secondary btn-sm">Requeue</button>
+                                        </form>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach
