@@ -23,11 +23,22 @@ class DeliverEvent implements ShouldQueue
     /** First 2048 bytes of a response body are stored. */
     private const EXCERPT_BYTES = 2048;
 
+    /** Headroom beyond the HTTP timeout for signing, recording and bookkeeping. */
+    private const TIMEOUT_HEADROOM_SECONDS = 15;
+
     public int $tries;
+
+    /**
+     * Worker timeout for one attempt. Derived from the outbound HTTP timeout so
+     * raising DELIVERY_TIMEOUT_SECONDS past the worker's default (60s) does not
+     * get the process killed mid-request with no attempt row written.
+     */
+    public int $timeout;
 
     public function __construct(public Delivery $delivery)
     {
         $this->tries = $delivery->max_attempts;
+        $this->timeout = self::staleClaimSeconds();
 
         // Only dispatch to the queue after the surrounding DB transaction commits,
         // so a worker never picks up a delivery whose rows are not yet persisted.
@@ -42,11 +53,14 @@ class DeliverEvent implements ShouldQueue
             return;
         }
 
-        $delivery->forceFill([
-            'status' => Delivery::STATUS_DELIVERING,
-            'last_attempted_at' => now(),
-            'attempt_count' => $delivery->attempt_count + 1,
-        ])->save();
+        if (! $delivery->claimForAttempt(self::staleClaimSeconds())) {
+            // Another job holds this delivery mid-request (a duplicate dispatch,
+            // or the queue re-handed a job whose worker is still running). That
+            // job owns the retry chain, so this copy exits without sending.
+            Log::info('delivery.skipped_in_flight', ['delivery_id' => $delivery->id]);
+
+            return;
+        }
 
         $result = $this->send($delivery);
 
@@ -149,6 +163,16 @@ class DeliverEvent implements ShouldQueue
             $delivery->forceFill(['status' => Delivery::STATUS_DEAD, 'next_attempt_at' => null])->save();
             Log::warning('delivery.dead', ['delivery_id' => $delivery->id, 'reason' => 'job_failed']);
         }
+    }
+
+    /**
+     * How long an attempt may run before its `delivering` claim is considered
+     * abandoned: the HTTP timeout plus headroom, which is also the job timeout,
+     * so a claim can only go stale once its worker has been stopped.
+     */
+    public static function staleClaimSeconds(): int
+    {
+        return (int) config('hook_relay.delivery_timeout_seconds') + self::TIMEOUT_HEADROOM_SECONDS;
     }
 
     private function elapsedMs(float $start): int
