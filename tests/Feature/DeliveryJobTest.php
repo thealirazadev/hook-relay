@@ -4,6 +4,7 @@ use App\Jobs\DeliverEvent;
 use App\Models\Delivery;
 use App\Models\Destination;
 use App\Models\Source;
+use App\Models\User;
 use App\Models\WebhookEvent;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -189,4 +190,25 @@ it('skips a delivery that is already terminal', function () {
 
     Http::assertNothingSent();
     expect($delivery->fresh()->attempts()->count())->toBe(0);
+});
+
+it('does not store credential-bearing headers from a destination response', function () {
+    Http::fake(['*' => Http::response('ok', 200, [
+        'Set-Cookie' => ['session=secret-session-token; HttpOnly', 'csrf=abc'],
+        'Proxy-Authenticate' => 'Basic realm="internal"',
+        'X-Trace' => 'abc',
+    ])]);
+    $delivery = makeDelivery();
+
+    runJob($delivery);
+
+    $attempt = $delivery->attempts()->first();
+    expect($attempt->response_headers)->not->toHaveKey('set-cookie');
+    expect($attempt->response_headers)->not->toHaveKey('proxy-authenticate');
+    expect($attempt->response_headers)->toHaveKey('x-trace', 'abc');
+
+    $this->actingAs(User::factory()->create())
+        ->get('/deliveries/'.$delivery->id)
+        ->assertOk()
+        ->assertDontSee('secret-session-token');
 });

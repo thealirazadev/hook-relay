@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Delivery;
 use App\Support\Backoff;
 use App\Support\DeliverySigner;
+use App\Support\HeaderFilter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -124,7 +125,9 @@ class DeliverEvent implements ShouldQueue
             return [
                 'delivered' => $response->successful(),
                 'status' => $response->status(),
-                'headers' => $this->flattenHeaders($response->headers()),
+                // Destination responses can carry session cookies or auth challenges;
+                // they go through the same denylist as inbound request headers.
+                'headers' => app(HeaderFilter::class)->filter($response->headers()),
                 'body' => $this->excerpt($response->body()),
                 'error' => null,
                 'duration_ms' => $this->elapsedMs($start),
@@ -154,17 +157,6 @@ class DeliverEvent implements ShouldQueue
     private function elapsedMs(float $start): int
     {
         return (int) round((hrtime(true) - $start) / 1e6);
-    }
-
-    /**
-     * @param  array<string, array<int, string>>  $headers
-     * @return array<string, string>
-     */
-    private function flattenHeaders(array $headers): array
-    {
-        return collect($headers)
-            ->mapWithKeys(fn (array $values, string $name) => [strtolower($name) => implode(', ', $values)])
-            ->all();
     }
 
     private function excerpt(string $body): string
