@@ -86,7 +86,9 @@ database box is much easier to run. Queue state also shares the database backup.
 itself with a delay of `min(30 * 2^(n-1), 3600)` seconds multiplied by a uniform factor in
 `[0.8, 1.2]` (`App\Support\Backoff`), so destinations that fail together do not retry in lockstep.
 When the budget is spent the delivery becomes `dead`; `failed()` is kept as a safety net for jobs the
-queue kills.
+queue kills. A failure that retrying cannot fix skips the rest of the budget: an exception implementing
+`App\Support\NonRetryableDeliveryFailure` (today, a destination refused by `DestinationGuard`) is
+recorded as an attempt and the delivery goes to `dead` at once instead of being released.
 
 Connection errors and timeouts are caught and returned as data, so an attempt row is always written
 before the job retries. Redirects are not followed, and the stored response body is cut to 2048

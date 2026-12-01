@@ -6,6 +6,7 @@ use App\Models\Delivery;
 use App\Security\DestinationGuard;
 use App\Support\Backoff;
 use App\Support\DeliverySigner;
+use App\Support\NonRetryableDeliveryFailure;
 use App\Support\RetryAfter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -89,9 +90,13 @@ class DeliverEvent implements ShouldQueue
             return;
         }
 
-        if ($this->attempts() >= $delivery->max_attempts) {
+        if (! $result['retryable'] || $this->attempts() >= $delivery->max_attempts) {
             $delivery->forceFill(['status' => Delivery::STATUS_DEAD, 'next_attempt_at' => null])->save();
-            Log::warning('delivery.dead', ['delivery_id' => $delivery->id, 'attempts' => $delivery->attempt_count]);
+            Log::warning('delivery.dead', [
+                'delivery_id' => $delivery->id,
+                'attempts' => $delivery->attempt_count,
+                'reason' => $result['retryable'] ? 'attempts_exhausted' : 'non_retryable',
+            ]);
 
             return;
         }
@@ -108,9 +113,10 @@ class DeliverEvent implements ShouldQueue
     /**
      * Perform one outbound attempt. Never throws for HTTP-level failures; a
      * connection error or timeout is captured and returned so the attempt is
-     * always recorded before the job retries.
+     * always recorded before the job retries. `retryable` is false when the
+     * failure is a NonRetryableDeliveryFailure, such as a blocked destination.
      *
-     * @return array{delivered: bool, status: int|null, headers: array<string, string>|null, body: string|null, error: string|null, duration_ms: int, retry_after: int|null}
+     * @return array{delivered: bool, retryable: bool, status: int|null, headers: array<string, string>|null, body: string|null, error: string|null, duration_ms: int, retry_after: int|null}
      */
     private function send(Delivery $delivery): array
     {
@@ -144,6 +150,7 @@ class DeliverEvent implements ShouldQueue
 
             return [
                 'delivered' => $response->successful(),
+                'retryable' => true,
                 'status' => $response->status(),
                 'headers' => $this->flattenHeaders($response->headers()),
                 'body' => $this->excerpt($response->body()),
@@ -156,6 +163,7 @@ class DeliverEvent implements ShouldQueue
         } catch (ConnectionException $e) {
             return [
                 'delivered' => false,
+                'retryable' => ! $e instanceof NonRetryableDeliveryFailure,
                 'status' => null,
                 'headers' => null,
                 'body' => null,

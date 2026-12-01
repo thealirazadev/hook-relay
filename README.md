@@ -84,8 +84,10 @@ link-local (including cloud metadata endpoints such as `169.254.169.254`), carri
 multicast and other non-public addresses. The check runs at delivery time against every address the
 destination host resolves to, and the request is then pinned to exactly those addresses, so a DNS
 answer that changes between the check and the connection cannot redirect it. A blocked attempt is
-recorded with the reason and retried like any connection failure. Saving a destination whose URL
-is, or currently resolves to, such an address is rejected up front.
+recorded with the reason and the delivery goes straight to the dead-letter queue, because retrying
+would only be refused again; requeue it once the destination is fixed. A host that does not resolve
+is retried with backoff like any connection failure. Saving a destination whose URL is, or
+currently resolves to, such an address is rejected up front.
 
 To develop against a receiver on your own machine or network, set
 `DELIVERY_ALLOW_PRIVATE_NETWORKS=true`. Leave it `false` in production.
