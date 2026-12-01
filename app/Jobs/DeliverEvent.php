@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Delivery;
 use App\Support\Backoff;
 use App\Support\DeliverySigner;
+use App\Support\RetryAfter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,6 +23,9 @@ class DeliverEvent implements ShouldQueue
 
     /** First 2048 bytes of a response body are stored. */
     private const EXCERPT_BYTES = 2048;
+
+    /** Statuses whose `Retry-After` header is honoured when scheduling the next attempt. */
+    private const RETRY_AFTER_STATUSES = [429, 503];
 
     public int $tries;
 
@@ -63,6 +67,7 @@ class DeliverEvent implements ShouldQueue
             'delivery_id' => $delivery->id,
             'attempt' => $delivery->attempt_count,
             'status' => $result['status'],
+            'retry_after' => $result['retry_after'],
         ]);
 
         if ($result['delivered']) {
@@ -79,7 +84,7 @@ class DeliverEvent implements ShouldQueue
             return;
         }
 
-        $delay = app(Backoff::class)->delay($this->attempts());
+        $delay = app(Backoff::class)->delay($this->attempts(), $result['retry_after']);
         $delivery->forceFill([
             'status' => Delivery::STATUS_FAILED,
             'next_attempt_at' => now()->addSeconds($delay),
@@ -93,7 +98,7 @@ class DeliverEvent implements ShouldQueue
      * connection error or timeout is captured and returned so the attempt is
      * always recorded before the job retries.
      *
-     * @return array{delivered: bool, status: int|null, headers: array<string, string>|null, body: string|null, error: string|null, duration_ms: int}
+     * @return array{delivered: bool, status: int|null, headers: array<string, string>|null, body: string|null, error: string|null, duration_ms: int, retry_after: int|null}
      */
     private function send(Delivery $delivery): array
     {
@@ -128,6 +133,9 @@ class DeliverEvent implements ShouldQueue
                 'body' => $this->excerpt($response->body()),
                 'error' => null,
                 'duration_ms' => $this->elapsedMs($start),
+                'retry_after' => in_array($response->status(), self::RETRY_AFTER_STATUSES, true)
+                    ? app(RetryAfter::class)->seconds($response->header('Retry-After'), now())
+                    : null,
             ];
         } catch (ConnectionException $e) {
             return [
@@ -137,6 +145,7 @@ class DeliverEvent implements ShouldQueue
                 'body' => null,
                 'error' => Str::limit($e->getMessage(), 240),
                 'duration_ms' => $this->elapsedMs($start),
+                'retry_after' => null,
             ];
         }
     }
