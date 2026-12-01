@@ -70,6 +70,14 @@ States live on `deliveries.status`. Transitions are the only allowed ones:
 | `delivering` | `dead` | Attempt failed and the attempt cap is reached (terminal) |
 | `dead` | `pending` | Manual requeue from the DLQ view (fresh job, fresh attempt budget) |
 
+**Single-owner transitions.** The two transitions that can race are single conditional `UPDATE`s
+on `deliveries`: a worker claims `pending`/`failed` -> `delivering` (incrementing `attempt_count` in
+the same statement) and a requeue moves `dead` -> `pending`. Whoever loses the update does nothing,
+so a double-submitted requeue dispatches one job and two jobs for the same delivery never send at
+once. A `delivering` row can be reclaimed only after `DELIVERY_TIMEOUT_SECONDS` + 15s, the same value
+used as the job's worker timeout, which is how a delivery stranded by a killed worker recovers
+without letting a slow in-flight attempt be duplicated.
+
 **At-least-once semantics.** A delivery is retried until a 2xx is observed or the cap is hit; a
 crash between a successful POST and recording the result causes a re-send, never a lost event.
 Downstream consumers must dedupe on `X-Relay-Event-Id` (stable across retries and replays).

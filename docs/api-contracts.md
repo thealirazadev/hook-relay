@@ -129,6 +129,11 @@ Contract for consumers:
   delivery `delivered`. Anything else - 3xx (redirects are not followed), 4xx, 5xx, timeout,
   connection failure - counts as a failed attempt and is retried per the backoff schedule in
   `docs/architecture.md` until the attempt cap, then parked as `dead`.
+- A **429** or **503** carrying a `Retry-After` header (delta-seconds or an HTTP date) is honoured:
+  the next attempt waits at least that long, or the normal backoff delay if that is longer. The
+  requested wait is capped at one hour, the backoff ceiling, so a destination cannot park a delivery
+  indefinitely. `Retry-After` on any other status is ignored, and a malformed value falls back to
+  the normal schedule. The wait still consumes an attempt from the budget.
 - Original provider headers (including provider signatures) are **not** forwarded; they are stored
   on the event and visible in the dashboard. Destinations trust the relay by network position and
   the relay headers, not by re-verifying provider signatures.

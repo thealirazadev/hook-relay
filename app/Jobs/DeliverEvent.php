@@ -3,8 +3,10 @@
 namespace App\Jobs;
 
 use App\Models\Delivery;
+use App\Security\DestinationGuard;
 use App\Support\Backoff;
 use App\Support\DeliverySigner;
+use App\Support\RetryAfter;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -23,11 +25,22 @@ class DeliverEvent implements ShouldQueue
     /** First 2048 bytes of a response body are stored. */
     private const EXCERPT_BYTES = 2048;
 
+    /** Statuses whose `Retry-After` header is honoured when scheduling the next attempt. */
+    private const RETRY_AFTER_STATUSES = [429, 503];
+
     public int $tries;
+
+    /**
+     * Worker timeout for one attempt. Derived from the outbound HTTP timeout so
+     * raising DELIVERY_TIMEOUT_SECONDS past the worker's default (60s) does not
+     * get the process killed mid-request with no attempt row written.
+     */
+    public int $timeout;
 
     public function __construct(public Delivery $delivery)
     {
         $this->tries = $delivery->max_attempts;
+        $this->timeout = self::staleClaimSeconds();
 
         // Only dispatch to the queue after the surrounding DB transaction commits,
         // so a worker never picks up a delivery whose rows are not yet persisted.
@@ -42,11 +55,14 @@ class DeliverEvent implements ShouldQueue
             return;
         }
 
-        $delivery->forceFill([
-            'status' => Delivery::STATUS_DELIVERING,
-            'last_attempted_at' => now(),
-            'attempt_count' => $delivery->attempt_count + 1,
-        ])->save();
+        if (! $delivery->claimForAttempt(self::staleClaimSeconds())) {
+            // Another job holds this delivery mid-request (a duplicate dispatch,
+            // or the queue re-handed a job whose worker is still running). That
+            // job owns the retry chain, so this copy exits without sending.
+            Log::info('delivery.skipped_in_flight', ['delivery_id' => $delivery->id]);
+
+            return;
+        }
 
         $result = $this->send($delivery);
 
@@ -63,6 +79,7 @@ class DeliverEvent implements ShouldQueue
             'delivery_id' => $delivery->id,
             'attempt' => $delivery->attempt_count,
             'status' => $result['status'],
+            'retry_after' => $result['retry_after'],
         ]);
 
         if ($result['delivered']) {
@@ -79,7 +96,7 @@ class DeliverEvent implements ShouldQueue
             return;
         }
 
-        $delay = app(Backoff::class)->delay($this->attempts());
+        $delay = app(Backoff::class)->delay($this->attempts(), $result['retry_after']);
         $delivery->forceFill([
             'status' => Delivery::STATUS_FAILED,
             'next_attempt_at' => now()->addSeconds($delay),
@@ -93,7 +110,7 @@ class DeliverEvent implements ShouldQueue
      * connection error or timeout is captured and returned so the attempt is
      * always recorded before the job retries.
      *
-     * @return array{delivered: bool, status: int|null, headers: array<string, string>|null, body: string|null, error: string|null, duration_ms: int}
+     * @return array{delivered: bool, status: int|null, headers: array<string, string>|null, body: string|null, error: string|null, duration_ms: int, retry_after: int|null}
      */
     private function send(Delivery $delivery): array
     {
@@ -108,6 +125,10 @@ class DeliverEvent implements ShouldQueue
         $start = hrtime(true);
 
         try {
+            // Throws a ConnectionException subclass for a blocked or unresolvable
+            // host, so it is recorded as a failed attempt like any refused connect.
+            $pinToVettedAddresses = app(DestinationGuard::class)->vet($destination->url);
+
             $response = Http::withHeaders([
                 'X-Relay-Event-Id' => $event->id,
                 'X-Relay-Delivery-Id' => $delivery->id,
@@ -117,7 +138,7 @@ class DeliverEvent implements ShouldQueue
                 'User-Agent' => 'hook-relay/1.0',
             ])
                 ->withBody($event->payload, $contentType)
-                ->withOptions(['allow_redirects' => false])
+                ->withOptions(['allow_redirects' => false] + $pinToVettedAddresses)
                 ->timeout(config('hook_relay.delivery_timeout_seconds'))
                 ->post($destination->url);
 
@@ -128,6 +149,9 @@ class DeliverEvent implements ShouldQueue
                 'body' => $this->excerpt($response->body()),
                 'error' => null,
                 'duration_ms' => $this->elapsedMs($start),
+                'retry_after' => in_array($response->status(), self::RETRY_AFTER_STATUSES, true)
+                    ? app(RetryAfter::class)->seconds($response->header('Retry-After'), now())
+                    : null,
             ];
         } catch (ConnectionException $e) {
             return [
@@ -137,6 +161,7 @@ class DeliverEvent implements ShouldQueue
                 'body' => null,
                 'error' => Str::limit($e->getMessage(), 240),
                 'duration_ms' => $this->elapsedMs($start),
+                'retry_after' => null,
             ];
         }
     }
@@ -149,6 +174,17 @@ class DeliverEvent implements ShouldQueue
             $delivery->forceFill(['status' => Delivery::STATUS_DEAD, 'next_attempt_at' => null])->save();
             Log::warning('delivery.dead', ['delivery_id' => $delivery->id, 'reason' => 'job_failed']);
         }
+    }
+
+    /**
+     * How long an attempt may run before its `delivering` claim is considered
+     * abandoned: the HTTP timeout plus headroom, which is also the job timeout,
+     * so a claim can only go stale once its worker has been stopped.
+     */
+    public static function staleClaimSeconds(): int
+    {
+        // 15s of headroom beyond the HTTP timeout for signing, recording and bookkeeping.
+        return (int) config('hook_relay.delivery_timeout_seconds') + 15;
     }
 
     private function elapsedMs(float $start): int

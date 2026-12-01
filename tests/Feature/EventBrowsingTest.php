@@ -39,6 +39,36 @@ it('searches by provider event id', function () {
     $this->get('/events?q=nomatch')->assertOk()->assertSee('No events match');
 });
 
+it('treats an underscore in the search as a literal character', function () {
+    WebhookEvent::factory()->create(['provider_event_id' => 'evt_1']);
+    WebhookEvent::factory()->create(['provider_event_id' => 'evtX1']);
+
+    $this->get('/events?q=evt_1')->assertOk()->assertSee('evt_1')->assertDontSee('evtX1');
+});
+
+it('treats a percent sign in the search as a literal character', function () {
+    WebhookEvent::factory()->create(['provider_event_id' => 'order-50%-off']);
+    WebhookEvent::factory()->create(['provider_event_id' => 'order-50-units']);
+
+    $this->get('/events?q='.urlencode('50%'))->assertOk()
+        ->assertSee('order-50%-off')
+        ->assertDontSee('order-50-units');
+
+    // A bare wildcard matches nothing unless an id really contains it.
+    $this->get('/events?q='.urlencode('%'))->assertOk()
+        ->assertSee('order-50%-off')
+        ->assertDontSee('order-50-units');
+});
+
+it('treats the escape character in the search as a literal character', function () {
+    WebhookEvent::factory()->create(['provider_event_id' => 'alert!_1']);
+    WebhookEvent::factory()->create(['provider_event_id' => 'alert_1']);
+
+    $this->get('/events?q='.urlencode('!_'))->assertOk()
+        ->assertSee('alert!_1')
+        ->assertDontSee('alert_1');
+});
+
 it('filters events by date range', function () {
     $old = WebhookEvent::factory()->create(['received_at' => now()->subDays(10), 'provider_event_id' => 'old-one']);
     $recent = WebhookEvent::factory()->create(['received_at' => now()->subDay(), 'provider_event_id' => 'recent-one']);

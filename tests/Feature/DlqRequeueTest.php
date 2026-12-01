@@ -86,3 +86,24 @@ it('requeues every dead delivery across the chunk boundary', function () {
     expect(Delivery::where('status', Delivery::STATUS_PENDING)->count())->toBe(150);
     Queue::assertPushed(DeliverEvent::class, 150);
 });
+
+it('dispatches only one job when the same dead delivery is requeued twice', function () {
+    $delivery = Delivery::factory()->dead()->create();
+    $staleCopy = Delivery::find($delivery->id);
+
+    expect($delivery->requeue())->toBeTrue();
+    // A second request that loaded the row while it was still dead loses the race.
+    expect($staleCopy->requeue())->toBeFalse();
+
+    Queue::assertPushed(DeliverEvent::class, 1);
+    expect($delivery->fresh()->status)->toBe(Delivery::STATUS_PENDING);
+});
+
+it('rejects a double-submitted requeue form without a second job', function () {
+    $delivery = Delivery::factory()->dead()->create();
+
+    $this->post('/dlq/'.$delivery->id.'/requeue')->assertSessionHas('status', 'Requeued 1 delivery.');
+    $this->post('/dlq/'.$delivery->id.'/requeue')->assertSessionHas('error');
+
+    Queue::assertPushed(DeliverEvent::class, 1);
+});
