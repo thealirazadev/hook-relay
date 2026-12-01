@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Delivery;
+use App\Security\DestinationGuard;
 use App\Support\Backoff;
 use App\Support\DeliverySigner;
 use App\Support\RetryAfter;
@@ -124,6 +125,10 @@ class DeliverEvent implements ShouldQueue
         $start = hrtime(true);
 
         try {
+            // Throws a ConnectionException subclass for a blocked or unresolvable
+            // host, so it is recorded as a failed attempt like any refused connect.
+            $pinToVettedAddresses = app(DestinationGuard::class)->vet($destination->url);
+
             $response = Http::withHeaders([
                 'X-Relay-Event-Id' => $event->id,
                 'X-Relay-Delivery-Id' => $delivery->id,
@@ -133,7 +138,7 @@ class DeliverEvent implements ShouldQueue
                 'User-Agent' => 'hook-relay/1.0',
             ])
                 ->withBody($event->payload, $contentType)
-                ->withOptions(['allow_redirects' => false])
+                ->withOptions(['allow_redirects' => false] + $pinToVettedAddresses)
                 ->timeout(config('hook_relay.delivery_timeout_seconds'))
                 ->post($destination->url);
 

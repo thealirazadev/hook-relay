@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\PublicDestinationUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateDestinationRequest extends FormRequest
@@ -27,7 +28,7 @@ class UpdateDestinationRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'url' => ['required', 'string', 'max:2048', 'url:http,https'],
+            'url' => ['bail', 'required', 'string', 'max:2048', 'url:http,https', app(PublicDestinationUrl::class)],
             'active' => ['boolean'],
         ];
     }

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Security\HostResolver;
+use App\Security\SystemHostResolver;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Events\ModelsPruned;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(HostResolver::class, SystemHostResolver::class);
     }
 
     /**
