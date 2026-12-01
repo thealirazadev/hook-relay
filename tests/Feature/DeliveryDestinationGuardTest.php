@@ -6,6 +6,7 @@ use App\Models\Destination;
 use App\Models\User;
 use App\Models\WebhookEvent;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 function guardedDelivery(string $url): Delivery
 {
@@ -18,24 +19,29 @@ function guardedDelivery(string $url): Delivery
     ]);
 }
 
-function attemptOnce(Delivery $delivery): void
+function attemptOnce(Delivery $delivery): DeliverEvent
 {
     $job = new DeliverEvent($delivery);
     $job->withFakeQueueInteractions();
     $job->job->attempts = 1;
     $job->handle();
+
+    return $job;
 }
 
-it('records a blocked attempt and sends nothing when the host resolves to a private address', function () {
+it('records a blocked attempt, sends nothing and dead-letters at once when the host resolves to a private address', function () {
     Http::fake();
     $this->hosts->answer('rebind.example.com', ['169.254.169.254']);
     $delivery = guardedDelivery('https://rebind.example.com/hook');
 
-    attemptOnce($delivery);
+    $job = attemptOnce($delivery);
 
     Http::assertNothingSent();
+    $job->assertNotReleased();
     $delivery->refresh();
-    expect($delivery->status)->toBe(Delivery::STATUS_FAILED);
+    expect($delivery->status)->toBe(Delivery::STATUS_DEAD);
+    expect($delivery->next_attempt_at)->toBeNull();
+    expect($delivery->attempt_count)->toBe(1);
 
     $attempt = $delivery->attempts()->sole();
     expect($attempt->response_status)->toBeNull();
@@ -46,10 +52,47 @@ it('blocks a stored private ip literal destination at delivery time', function (
     Http::fake();
     $delivery = guardedDelivery('http://127.0.0.1:6379/');
 
-    attemptOnce($delivery);
+    $job = attemptOnce($delivery);
 
     Http::assertNothingSent();
+    $job->assertNotReleased();
+    expect($delivery->fresh()->status)->toBe(Delivery::STATUS_DEAD);
     expect($delivery->attempts()->sole()->error)->toContain('127.0.0.1');
+});
+
+it('keeps retrying a destination whose host does not resolve', function () {
+    Http::fake();
+    $this->hosts->answer('flaky-dns.example.com', []);
+    $delivery = guardedDelivery('https://flaky-dns.example.com/hook');
+
+    $job = attemptOnce($delivery);
+
+    // A failed lookup can be a transient DNS outage, so it is retried with
+    // backoff rather than dead-lettered.
+    Http::assertNothingSent();
+    $job->assertReleased();
+    $delivery->refresh();
+    expect($delivery->status)->toBe(Delivery::STATUS_FAILED);
+    expect($delivery->next_attempt_at)->not->toBeNull();
+    expect($delivery->attempts()->sole()->error)->toContain('Could not resolve');
+});
+
+it('dead-letters a requeued delivery again after one attempt while the host stays blocked', function () {
+    Queue::fake();
+    Http::fake();
+    $this->hosts->answer('internal.example.com', ['10.1.2.3']);
+    $delivery = guardedDelivery('https://internal.example.com/hook');
+
+    attemptOnce($delivery);
+    expect($delivery->fresh()->status)->toBe(Delivery::STATUS_DEAD);
+
+    $delivery->fresh()->requeue();
+    attemptOnce($delivery->fresh());
+
+    Http::assertNothingSent();
+    $delivery->refresh();
+    expect($delivery->status)->toBe(Delivery::STATUS_DEAD);
+    expect($delivery->attempts()->count())->toBe(2);
 });
 
 it('re-checks the resolved address on every attempt', function () {
