@@ -11,7 +11,7 @@ class DlqController extends Controller
     public function index(): View
     {
         $deliveries = Delivery::where('status', Delivery::STATUS_DEAD)
-            ->with(['destination', 'event.source'])
+            ->with(['destination' => fn ($query) => $query->withTrashed(), 'event.source'])
             ->latest('updated_at')
             ->paginate(25);
 
@@ -20,6 +20,12 @@ class DlqController extends Controller
 
     public function requeue(Delivery $delivery): RedirectResponse
     {
+        // A deleted destination takes no new deliveries; reviving a dead one
+        // would post the payload to a URL the operator has already removed.
+        if (! $delivery->destination()->exists()) {
+            return redirect('/dlq')->with('error', 'This delivery\'s destination has been deleted, so it cannot be requeued.');
+        }
+
         if (! $delivery->requeue()) {
             return redirect('/dlq')->with('error', 'Only dead deliveries can be requeued.');
         }
@@ -32,6 +38,7 @@ class DlqController extends Controller
         $count = 0;
 
         Delivery::where('status', Delivery::STATUS_DEAD)
+            ->whereHas('destination')
             ->chunkById(100, function ($deliveries) use (&$count) {
                 foreach ($deliveries as $delivery) {
                     if ($delivery->requeue()) {
@@ -40,6 +47,16 @@ class DlqController extends Controller
                 }
             });
 
-        return redirect('/dlq')->with('status', "Requeued {$count} deliveries.");
+        $skipped = Delivery::where('status', Delivery::STATUS_DEAD)
+            ->whereDoesntHave('destination')
+            ->count();
+
+        $message = "Requeued {$count} deliveries.";
+
+        if ($skipped > 0) {
+            $message .= " Skipped {$skipped} whose destination has been deleted.";
+        }
+
+        return redirect('/dlq')->with('status', $message);
     }
 }
