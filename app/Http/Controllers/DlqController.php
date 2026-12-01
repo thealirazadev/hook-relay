@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Delivery;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -30,6 +31,12 @@ class DlqController extends Controller
             return redirect('/dlq')->with('error', 'This delivery\'s destination has been deleted, so it cannot be requeued.');
         }
 
+        // An inactive destination gets no new deliveries either (fan-out and
+        // replay skip it), so a requeue waits until it is reactivated.
+        if (! $delivery->destination()->where('active', true)->exists()) {
+            return redirect('/dlq')->with('error', 'This delivery\'s destination is inactive, so it cannot be requeued. Reactivate the destination first.');
+        }
+
         $delivery->requeue();
 
         return redirect('/dlq')->with('status', 'Requeued 1 delivery.');
@@ -40,7 +47,7 @@ class DlqController extends Controller
         $count = 0;
 
         Delivery::where('status', Delivery::STATUS_DEAD)
-            ->whereHas('destination')
+            ->whereHas('destination', fn (Builder $query) => $query->where('active', true))
             ->chunkById(100, function ($deliveries) use (&$count) {
                 foreach ($deliveries as $delivery) {
                     $delivery->requeue();
@@ -52,10 +59,18 @@ class DlqController extends Controller
             ->whereDoesntHave('destination')
             ->count();
 
+        $skippedInactive = Delivery::where('status', Delivery::STATUS_DEAD)
+            ->whereHas('destination', fn (Builder $query) => $query->where('active', false))
+            ->count();
+
         $message = "Requeued {$count} deliveries.";
 
         if ($skipped > 0) {
             $message .= " Skipped {$skipped} whose destination has been deleted.";
+        }
+
+        if ($skippedInactive > 0) {
+            $message .= " Skipped {$skippedInactive} whose destination is inactive.";
         }
 
         return redirect('/dlq')->with('status', $message);
