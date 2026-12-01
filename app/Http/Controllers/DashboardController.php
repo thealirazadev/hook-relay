@@ -10,8 +10,15 @@ class DashboardController extends Controller
 {
     public function index(): View
     {
+        // One grouped query instead of a COUNT per status; statuses with no
+        // deliveries are filled in as zero so the view always gets every key.
+        $grouped = Delivery::query()
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
         $counts = collect(Delivery::STATUSES)
-            ->mapWithKeys(fn (string $status) => [$status => Delivery::where('status', $status)->count()]);
+            ->mapWithKeys(fn (string $status) => [$status => (int) ($grouped[$status] ?? 0)]);
 
         $recentEvents = WebhookEvent::with('source')
             ->latest('received_at')

@@ -15,6 +15,9 @@ use Illuminate\View\View;
 
 class EventController extends Controller
 {
+    /** Escape character for LIKE patterns; not a backslash, which MySQL treats specially in string literals. */
+    private const LIKE_ESCAPE = '!';
+
     public function index(Request $request): View
     {
         $filters = [
@@ -36,7 +39,13 @@ class EventController extends Controller
         }
 
         if (filled($filters['q'])) {
-            $query->where('provider_event_id', 'like', '%'.$filters['q'].'%');
+            // The search is a literal substring match: % and _ typed by the
+            // operator (provider ids like evt_123 are full of underscores) must
+            // not act as LIKE wildcards.
+            $query->whereRaw(
+                "provider_event_id like ? escape '".self::LIKE_ESCAPE."'",
+                ['%'.$this->escapeLike($filters['q']).'%'],
+            );
         }
 
         if ($from = $this->parseDate($filters['from'])) {
@@ -90,6 +99,18 @@ class EventController extends Controller
             'status',
             "Replayed {$events->count()} ".Str::plural('event', $events->count()).
             ", creating {$total} ".Str::plural('delivery', $total).'.'
+        );
+    }
+
+    /** Escape LIKE metacharacters so the value matches only itself. */
+    private function escapeLike(string $value): string
+    {
+        $escape = self::LIKE_ESCAPE;
+
+        return str_replace(
+            [$escape, '%', '_'],
+            [$escape.$escape, $escape.'%', $escape.'_'],
+            $value,
         );
     }
 

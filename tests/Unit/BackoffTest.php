@@ -38,3 +38,22 @@ it('applies jitter around the capped base', function () {
         expect($delay)->toBeGreaterThanOrEqual(2880)->toBeLessThanOrEqual(4320);
     }
 });
+
+it('never returns less than a requested minimum', function () {
+    foreach (range(1, 200) as $ignored) {
+        expect($this->backoff->delay(1, 600))->toBe(600);
+    }
+});
+
+it('keeps the jittered delay when it already exceeds the requested minimum', function () {
+    foreach (range(1, 200) as $ignored) {
+        $delay = $this->backoff->delay(1, 5);
+        expect($delay)->toBeGreaterThanOrEqual(24)->toBeLessThanOrEqual(36);
+    }
+});
+
+it('caps a requested minimum at the one-hour ceiling', function () {
+    foreach (range(1, 200) as $ignored) {
+        expect($this->backoff->delay(1, 86_400))->toBe(Backoff::MAX_SECONDS);
+    }
+});
