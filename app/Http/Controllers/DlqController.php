@@ -21,10 +21,6 @@ class DlqController extends Controller
 
     public function requeue(Delivery $delivery): RedirectResponse
     {
-        if ($delivery->status !== Delivery::STATUS_DEAD) {
-            return redirect('/dlq')->with('error', 'Only dead deliveries can be requeued.');
-        }
-
         // A deleted destination takes no new deliveries; reviving a dead one
         // would post the payload to a URL the operator has already removed.
         if (! $delivery->destination()->exists()) {
@@ -37,7 +33,9 @@ class DlqController extends Controller
             return redirect('/dlq')->with('error', 'This delivery\'s destination is inactive, so it cannot be requeued. Reactivate the destination first.');
         }
 
-        $delivery->requeue();
+        if (! $delivery->requeue()) {
+            return redirect('/dlq')->with('error', 'Only dead deliveries can be requeued.');
+        }
 
         return redirect('/dlq')->with('status', 'Requeued 1 delivery.');
     }
@@ -50,8 +48,9 @@ class DlqController extends Controller
             ->whereHas('destination', fn (Builder $query) => $query->where('active', true))
             ->chunkById(100, function ($deliveries) use (&$count) {
                 foreach ($deliveries as $delivery) {
-                    $delivery->requeue();
-                    $count++;
+                    if ($delivery->requeue()) {
+                        $count++;
+                    }
                 }
             });
 

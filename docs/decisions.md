@@ -86,7 +86,9 @@ database box is much easier to run. Queue state also shares the database backup.
 itself with a delay of `min(30 * 2^(n-1), 3600)` seconds multiplied by a uniform factor in
 `[0.8, 1.2]` (`App\Support\Backoff`), so destinations that fail together do not retry in lockstep.
 When the budget is spent the delivery becomes `dead`; `failed()` is kept as a safety net for jobs the
-queue kills.
+queue kills. A failure that retrying cannot fix skips the rest of the budget: an exception implementing
+`App\Support\NonRetryableDeliveryFailure` (today, a destination refused by `DestinationGuard`) is
+recorded as an attempt and the delivery goes to `dead` at once instead of being released.
 
 Connection errors and timeouts are caught and returned as data, so an attempt row is always written
 before the job retries. Redirects are not followed, and the stored response body is cut to 2048
@@ -140,8 +142,15 @@ changes it there.
 The dashboard is Blade plus one static stylesheet, with no Node build and no JavaScript.
 Destructive actions confirm through a `<details>` disclosure holding an inline form instead of a
 `confirm()` dialog. Stored payloads, headers and response excerpts are attacker-controlled, so they
-are always rendered with Blade escaping. Request headers matching a denylist (authorization, cookies,
-proxy credentials) are stripped by `HeaderFilter` before an event is stored.
+are always rendered with Blade escaping. Headers matching a denylist (authorization, cookies,
+proxy credentials) are stripped by `HeaderFilter` before they are stored, both on inbound requests
+and on the destination responses recorded per delivery attempt.
+
+Bug found in review: `DeliverEvent` flattened response headers with its own helper instead of
+`HeaderFilter`, so a destination's `Set-Cookie` session token landed in `delivery_attempts` and on the
+delivery detail page. `DeliveryAttempt` now runs response headers through the same filter whenever
+it is saved, so the rule holds at the storage boundary for any writer, and a one-off migration
+removes denylisted keys from attempts recorded before the fix.
 
 Index filters are sanitized inline (integer casts, a date parser that returns null on bad input,
 parameter-bound search) rather than validated by a Form Request, because failed validation on a GET

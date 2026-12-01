@@ -31,6 +31,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Private network destinations
+    |--------------------------------------------------------------------------
+    |
+    | Deliveries to private, loopback, link-local (including cloud metadata
+    | endpoints) and other non-public addresses are blocked, checked against the
+    | addresses the destination host resolves to at delivery time. Set this to
+    | true only for local development against a receiver on your own machine or
+    | network.
+    |
+    */
+
+    'allow_private_networks' => (bool) env('DELIVERY_ALLOW_PRIVATE_NETWORKS', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Retention
     |--------------------------------------------------------------------------
     |

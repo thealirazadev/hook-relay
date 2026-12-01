@@ -59,8 +59,9 @@ php artisan migrate
 php artisan app:create-user you@example.com   # prompts for a password
 ```
 
-The four hook-relay settings (`INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`,
-`DELIVERY_MAX_ATTEMPTS`, `RETENTION_DAYS`) live in `.env`; see `.env.example` for defaults.
+The hook-relay settings (`INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`,
+`DELIVERY_MAX_ATTEMPTS`, `RETENTION_DAYS`, `DELIVERY_ALLOW_PRIVATE_NETWORKS`) live in `.env`; see
+`.env.example` for defaults.
 
 ## Run
 
@@ -75,6 +76,21 @@ php artisan schedule:work  # runs retention pruning (only needed to exercise pru
 Log in at `/login`, create a source to get its ingest URL (`POST /ingest/{key}`), add a
 destination, and route the destination to the source on the source's edit screen. Point a
 provider webhook at the ingest URL, or send a signed request yourself.
+
+## Private network destinations
+
+Destination URLs are operator-controlled, so hook-relay refuses to deliver to private, loopback,
+link-local (including cloud metadata endpoints such as `169.254.169.254`), carrier-grade NAT,
+multicast and other non-public addresses. The check runs at delivery time against every address the
+destination host resolves to, and the request is then pinned to exactly those addresses, so a DNS
+answer that changes between the check and the connection cannot redirect it. A blocked attempt is
+recorded with the reason and the delivery goes straight to the dead-letter queue, because retrying
+would only be refused again; requeue it once the destination is fixed. A host that does not resolve
+is retried with backoff like any connection failure. Saving a destination whose URL is, or
+currently resolves to, such an address is rejected up front.
+
+To develop against a receiver on your own machine or network, set
+`DELIVERY_ALLOW_PRIVATE_NETWORKS=true`. Leave it `false` in production.
 
 ## Verifying forwarded deliveries
 
