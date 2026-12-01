@@ -10,7 +10,7 @@
                 <summary class="btn btn-danger">Requeue all</summary>
                 <form method="POST" action="{{ url('/dlq/requeue-all') }}" class="confirm-body">
                     @csrf
-                    <span class="small">Requeue every dead delivery whose destination still exists?</span>
+                    <span class="small">Requeue every dead delivery whose destination still exists and is active?</span>
                     <button type="submit" class="btn btn-danger">Confirm requeue all</button>
                 </form>
             </details>
@@ -48,6 +48,8 @@
                                     {{ $delivery->destination?->name ?? '—' }}
                                     @if ($delivery->destination?->trashed())
                                         <span class="muted small">(deleted)</span>
+                                    @elseif ($delivery->destination && ! $delivery->destination->active)
+                                        <span class="muted small">(inactive)</span>
                                     @endif
                                 </td>
                                 <td class="num">{{ $delivery->attempt_count }}</td>
@@ -55,6 +57,8 @@
                                 <td>
                                     @if ($delivery->destination === null || $delivery->destination->trashed())
                                         <span class="muted small">Destination deleted</span>
+                                    @elseif (! $delivery->destination->active)
+                                        <span class="muted small">Destination inactive</span>
                                     @else
                                         <form method="POST" action="{{ url('/dlq/'.$delivery->id.'/requeue') }}">
                                             @csrf
