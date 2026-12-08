@@ -89,6 +89,11 @@ would only be refused again; requeue it once the destination is fixed. A host th
 is retried with backoff like any connection failure. Saving a destination whose URL is, or
 currently resolves to, such an address is rejected up front.
 
+The destination host must be written in plain ASCII: enter an internationalised domain name in its
+punycode form (`xn--bcher-kva.example`, not `bücher.example`). The HTTP client converts such names
+before its own lookup, so they could not be pinned to the vetted addresses, and they are refused
+both when saving and at delivery time.
+
 To develop against a receiver on your own machine or network, set
 `DELIVERY_ALLOW_PRIVATE_NETWORKS=true`. Leave it `false` in production.
 

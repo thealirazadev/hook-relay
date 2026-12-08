@@ -28,7 +28,7 @@ class DestinationGuard
      *
      * @return array<string, mixed>
      *
-     * @throws BlockedDestinationException when the host is or resolves to a non-public address
+     * @throws BlockedDestinationException when the host is or resolves to a non-public address, or is not plain ASCII
      * @throws UnresolvableDestinationException when the host does not resolve
      */
     public function vet(string $url): array
@@ -42,6 +42,14 @@ class DestinationGuard
 
         if (! is_string($host) || $host === '') {
             throw new BlockedDestinationException('Destination URL has no host.');
+        }
+
+        // The HTTP client percent-decodes the host and converts an internationalised
+        // name to punycode before its own lookup, so a host written any other way
+        // would be vetted under one name and connected to under another, which the
+        // pin below (keyed by the name as written) would not cover.
+        if (preg_match('/\A(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])\z/', $host) !== 1) {
+            throw new NonAsciiHostException("Destination host {$host} must be written in plain ASCII (an internationalised name in its punycode xn-- form); delivery blocked.");
         }
 
         $literal = trim($host, '[]');

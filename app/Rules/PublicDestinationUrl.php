@@ -4,6 +4,7 @@ namespace App\Rules;
 
 use App\Security\BlockedDestinationException;
 use App\Security\DestinationGuard;
+use App\Security\NonAsciiHostException;
 use App\Security\UnresolvableDestinationException;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -26,6 +27,8 @@ class PublicDestinationUrl implements ValidationRule
 
         try {
             $this->guard->vet($value);
+        } catch (NonAsciiHostException) {
+            $fail('The :attribute host must be written in plain ASCII. Enter an internationalised domain name in its punycode (xn--) form.');
         } catch (BlockedDestinationException) {
             $fail('The :attribute points at a private, loopback or link-local address, which deliveries are not allowed to reach. Set DELIVERY_ALLOW_PRIVATE_NETWORKS=true for local development.');
         } catch (UnresolvableDestinationException) {

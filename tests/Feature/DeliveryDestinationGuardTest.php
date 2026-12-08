@@ -168,3 +168,25 @@ it('accepts a private destination url when private networks are allowed', functi
 
     expect(Destination::where('name', 'Local')->exists())->toBeTrue();
 });
+
+it('asks for the punycode form when saving an internationalised destination host', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->from('/destinations/create')->post('/destinations', ['name' => 'Shop', 'url' => 'https://bücher.example/hook'])
+        ->assertRedirect('/destinations/create')
+        ->assertSessionHasErrors(['url' => 'The url host must be written in plain ASCII. Enter an internationalised domain name in its punycode (xn--) form.']);
+
+    expect(Destination::count())->toBe(0);
+});
+
+it('dead-letters a stored internationalised destination host without sending', function () {
+    Http::fake();
+    $delivery = guardedDelivery('https://bücher.example/hook');
+
+    $job = attemptOnce($delivery);
+
+    Http::assertNothingSent();
+    $job->assertNotReleased();
+    expect($delivery->fresh()->status)->toBe(Delivery::STATUS_DEAD);
+    expect($delivery->attempts()->sole()->error)->toContain('plain ASCII');
+});

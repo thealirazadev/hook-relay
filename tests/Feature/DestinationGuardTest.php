@@ -72,3 +72,22 @@ it('blocks localhost through the system resolver', function () {
 
     guard()->vet('http://localhost:8000/hook');
 })->throws(BlockedDestinationException::class);
+
+it('blocks a host that is not written in plain ascii without resolving it', function (string $url) {
+    // The HTTP client turns an internationalised name into punycode and
+    // percent-decodes the host before its own lookup, so it would connect by a
+    // name other than the one vetted here and the pin would not apply.
+    expect(fn () => guard()->vet($url))->toThrow(BlockedDestinationException::class, 'plain ASCII');
+    expect($this->hosts->lookups)->toBe([]);
+})->with([
+    'internationalised name' => 'https://bücher.example/hook',
+    'fullwidth letters' => 'https://ｅｘａｍｐｌｅ.com/hook',
+    'percent-encoded name' => 'https://%6cocalhost/hook',
+]);
+
+it('vets punycode and underscore host names as usual', function () {
+    expect(guard()->vet('https://xn--bcher-kva.example/hook')['curl'][CURLOPT_RESOLVE])
+        ->toBe(['xn--bcher-kva.example:443:'.FakeHostResolver::PUBLIC_ADDRESS]);
+    expect(guard()->vet('https://my_hooks.example.com/in')['curl'][CURLOPT_RESOLVE])
+        ->toBe(['my_hooks.example.com:443:'.FakeHostResolver::PUBLIC_ADDRESS]);
+});
