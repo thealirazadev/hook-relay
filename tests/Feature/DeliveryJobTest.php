@@ -190,3 +190,19 @@ it('skips a delivery that is already terminal', function () {
     Http::assertNothingSent();
     expect($delivery->fresh()->attempts()->count())->toBe(0);
 });
+
+it('records a response whose body and headers are not valid UTF-8', function () {
+    Http::fake(['*' => Http::response("caf\xE9 \xFF\xFE ok", 200, ['X-Legacy' => "caf\xE9"])]);
+    $delivery = makeDelivery();
+
+    runJob($delivery);
+
+    $delivery->refresh();
+    expect($delivery->status)->toBe(Delivery::STATUS_DELIVERED);
+
+    $attempt = $delivery->attempts()->first();
+    expect(mb_check_encoding($attempt->response_body_excerpt, 'UTF-8'))->toBeTrue();
+    expect($attempt->response_body_excerpt)->toStartWith('caf')->toEndWith(' ok');
+    expect(mb_check_encoding($attempt->response_headers['x-legacy'], 'UTF-8'))->toBeTrue();
+    expect($attempt->response_headers['x-legacy'])->toStartWith('caf');
+});

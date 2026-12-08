@@ -6,6 +6,7 @@ use App\Models\Delivery;
 use App\Security\DestinationGuard;
 use App\Support\Backoff;
 use App\Support\DeliverySigner;
+use App\Support\HeaderFilter;
 use App\Support\NonRetryableDeliveryFailure;
 use App\Support\RetryAfter;
 use Illuminate\Bus\Queueable;
@@ -201,18 +202,25 @@ class DeliverEvent implements ShouldQueue
     }
 
     /**
+     * Lowercased, comma-joined headers, passed through HeaderFilter, which also
+     * makes them safe to encode as JSON when a destination sends non-UTF-8 bytes.
+     *
      * @param  array<string, array<int, string>>  $headers
      * @return array<string, string>
      */
     private function flattenHeaders(array $headers): array
     {
-        return collect($headers)
-            ->mapWithKeys(fn (array $values, string $name) => [strtolower($name) => implode(', ', $values)])
-            ->all();
+        return app(HeaderFilter::class)->filter($headers);
     }
 
+    /**
+     * The leading bytes of the body, cut on a character boundary. A body that is
+     * not valid UTF-8 (binary, or a legacy charset) has its invalid sequences
+     * replaced, since MySQL in strict mode refuses to store them in a utf8mb4
+     * column and the attempt row would fail to save.
+     */
     private function excerpt(string $body): string
     {
-        return mb_strcut($body, 0, self::EXCERPT_BYTES, 'UTF-8');
+        return mb_scrub(mb_strcut($body, 0, self::EXCERPT_BYTES, 'UTF-8'), 'UTF-8');
     }
 }

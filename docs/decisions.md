@@ -92,7 +92,10 @@ recorded as an attempt and the delivery goes to `dead` at once instead of being 
 
 Connection errors and timeouts are caught and returned as data, so an attempt row is always written
 before the job retries. Redirects are not followed, and the stored response body is cut to 2048
-bytes with `mb_strcut` so truncation never splits a UTF-8 character. A DLQ requeue resets the
+bytes with `mb_strcut` so truncation never splits a UTF-8 character. A destination may answer with
+bytes that are not UTF-8 at all (a binary body, a Latin-1 header), which a JSON column cannot encode
+and strict MySQL refuses to store, so invalid sequences in the excerpt and in stored headers are
+replaced (`mb_scrub`) rather than failing the attempt row. A DLQ requeue resets the
 delivery to `pending` and dispatches a fresh job with a fresh budget, while `attempt_count` and the
 attempt rows keep the lifetime history. Delivery to a soft-deleted destination still works because
 the job loads it `withTrashed`, which avoids a null-destination crash for in-flight deliveries.

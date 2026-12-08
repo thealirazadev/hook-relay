@@ -57,3 +57,12 @@ it('strips response auth headers and casts null values to empty strings', functi
     expect($result)->not->toHaveKey('proxy-authenticate');
     expect($result['x-empty'])->toBe('');
 });
+
+it('replaces bytes that are not valid UTF-8 so the map can be stored as JSON', function () {
+    $filtered = $this->filter->filter(['X-Legacy' => ["caf\xE9"], 'X-Plain' => 'ok']);
+
+    expect(json_encode($filtered))->not->toBeFalse();
+    expect($filtered['x-legacy'])->toStartWith('caf');
+    expect(mb_check_encoding($filtered['x-legacy'], 'UTF-8'))->toBeTrue();
+    expect($filtered['x-plain'])->toBe('ok');
+});

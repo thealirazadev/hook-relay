@@ -324,7 +324,7 @@ deliveries for the same pair.
 | attempt_number | unsigned int | monotonic per delivery (lifetime, across requeues) |
 | response_status | smallint, nullable | null when the request never completed |
 | response_headers | json, nullable | |
-| response_body_excerpt | text, nullable | first 2048 bytes, UTF-8-safe truncation |
+| response_body_excerpt | text, nullable | first 2048 bytes, UTF-8-safe truncation, invalid bytes replaced |
 | error | string, nullable | connection/timeout error message when status is null |
 | duration_ms | unsigned int | wall time of the attempt |
 | created_at | datetime | immutable rows; no updated_at |
