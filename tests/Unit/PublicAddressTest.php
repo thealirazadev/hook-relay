@@ -35,5 +35,10 @@ it('rejects private, loopback, link-local and other non-public addresses', funct
     'ipv4-mapped loopback' => '::ffff:127.0.0.1',
     'nat64 of loopback' => '64:ff9b::7f00:1',
     '6to4 of private' => '2002:a00:1::1',
+    'ipv4-compatible loopback, hex form' => '::7f00:1',
+    'ipv4-compatible private, hex form' => '::a00:1',
+    'ipv4-compatible public' => '::8.8.8.8',
+    'ipv4-translated loopback' => '::ffff:0:7f00:1',
+    'ipv6 site-local' => 'fec0::1',
     'not an address' => 'example.com',
 ]);

@@ -89,7 +89,8 @@ class DestinationGuard
      * Whether an address is globally routable (RFC 6890): rejects private,
      * loopback, link-local (including cloud metadata at 169.254.169.254),
      * carrier-grade NAT, documentation, benchmarking, reserved and multicast
-     * ranges, plus IPv6 forms that embed a non-public IPv4 address.
+     * ranges, IPv6 site-local, IPv6 forms that embed a non-public IPv4 address,
+     * and the deprecated IPv4-compatible and IPv4-translated forms.
      */
     public static function isPublicAddress(string $address): bool
     {
@@ -110,13 +111,30 @@ class DestinationGuard
                 return self::isPublicAddress((string) inet_ntop(substr($packed, 2, 4)));
             }
 
+            // IPv4-compatible (::/96), IPv4-mapped (::ffff:0:0/96) and
+            // IPv4-translated (::ffff:0:0:0/96) forms, deprecated or not
+            // routable on the internet. PHP's range check only recognises
+            // some of them, and only in some notations ("::127.0.0.1" but not
+            // "::7f00:1"), so they are refused here whatever their notation.
+            if (str_starts_with($packed, str_repeat("\x00", 12))
+                || str_starts_with($packed, str_repeat("\x00", 10)."\xff\xff")
+                || str_starts_with($packed, str_repeat("\x00", 8)."\xff\xff\x00\x00")) {
+                return false;
+            }
+
             if (ord($packed[0]) === 0xFF) {
                 return false; // ff00::/8 multicast
+            }
+
+            if (ord($packed[0]) === 0xFE && (ord($packed[1]) & 0xC0) === 0xC0) {
+                return false; // fec0::/10 site-local (deprecated, but still private where used)
             }
         } elseif ((ord($packed[0]) & 0xF0) === 0xE0) {
             return false; // 224.0.0.0/4 multicast
         }
 
-        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
+        // Judge the canonical text form, so the verdict cannot depend on how the
+        // address was written (zero padding, case, embedded dotted quad).
+        return filter_var((string) inet_ntop($packed), FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
     }
 }
