@@ -5,6 +5,7 @@ use App\Models\Delivery;
 use App\Models\Destination;
 use App\Models\Source;
 use App\Models\WebhookEvent;
+use App\Support\DeliverySigner;
 use Illuminate\Support\Facades\Http;
 
 function claimDelivery(array $deliveryOverrides = [], array $eventOverrides = []): Delivery
@@ -84,4 +85,29 @@ it('derives the job timeout from the delivery timeout', function () {
 
     expect($job->timeout)->toBe(105);
     expect(DeliverEvent::staleClaimSeconds())->toBe(105);
+});
+
+it('gives up its claim when an attempt throws, so the retried job can send', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    $delivery = claimDelivery();
+
+    $signer = Mockery::mock(DeliverySigner::class);
+    $signer->shouldReceive('sign')->once()->andThrow(new RuntimeException('signing failed'));
+    $signer->shouldReceive('sign')->andReturn('sha256=test');
+    app()->instance(DeliverySigner::class, $signer);
+
+    expect(fn () => runClaimJob($delivery))->toThrow(RuntimeException::class, 'signing failed');
+
+    $delivery->refresh();
+    expect($delivery->status)->toBe(Delivery::STATUS_FAILED);
+    expect($delivery->attempt_count)->toBe(1);
+    Http::assertNothingSent();
+
+    // The queue hands the job out again straight away; it must not be skipped as in flight.
+    runClaimJob($delivery, attempts: 2);
+
+    Http::assertSentCount(1);
+    $delivery->refresh();
+    expect($delivery->status)->toBe(Delivery::STATUS_DELIVERED);
+    expect($delivery->attempt_count)->toBe(2);
 });

@@ -66,6 +66,21 @@ class DeliverEvent implements ShouldQueue
             return;
         }
 
+        try {
+            $this->attempt($delivery);
+        } catch (Throwable $e) {
+            $this->releaseClaim($delivery);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Send one attempt for a claimed delivery, record it, and move the delivery
+     * to its next state: delivered, dead, or failed with a retry scheduled.
+     */
+    private function attempt(Delivery $delivery): void
+    {
         $result = $this->send($delivery);
 
         $delivery->attempts()->create([
@@ -172,6 +187,28 @@ class DeliverEvent implements ShouldQueue
                 'duration_ms' => $this->elapsedMs($start),
                 'retry_after' => null,
             ];
+        }
+    }
+
+    /**
+     * Hand back the `delivering` claim after an attempt threw before the
+     * delivery reached its next state. The queue retries the job at once, and
+     * a claim left in place would make that retry skip the delivery as in
+     * flight and finish, leaving it stuck in `delivering` with no job behind it.
+     */
+    private function releaseClaim(Delivery $delivery): void
+    {
+        $released = Delivery::query()
+            ->whereKey($delivery->getKey())
+            ->where('status', Delivery::STATUS_DELIVERING)
+            ->update([
+                'status' => Delivery::STATUS_FAILED,
+                'next_attempt_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        if ($released === 1) {
+            Log::warning('delivery.attempt_errored', ['delivery_id' => $delivery->id]);
         }
     }
 
