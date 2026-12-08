@@ -27,6 +27,9 @@ class DeliverEvent implements ShouldQueue
     /** First 2048 bytes of a response body are stored. */
     private const EXCERPT_BYTES = 2048;
 
+    /** Bytes kept past the excerpt so a multi-byte character at the cut can be recognised. */
+    private const UTF8_TAIL_BYTES = 3;
+
     /** Statuses whose `Retry-After` header is honoured when scheduling the next attempt. */
     private const RETRY_AFTER_STATUSES = [429, 503];
 
@@ -151,6 +154,25 @@ class DeliverEvent implements ShouldQueue
             // host, so it is recorded as a failed attempt like any refused connect.
             $pinToVettedAddresses = app(DestinationGuard::class)->vet($destination->url);
 
+            // Keep only the leading bytes of the response body as curl receives
+            // it. Left to the client, the whole body would be buffered and then
+            // read into memory, so a destination answering with a very large
+            // body could exhaust the worker's memory limit and kill it mid-attempt.
+            $received = '';
+            $streamed = false;
+            $keepLeadingBytes = static function ($handle, string $chunk) use (&$received, &$streamed): int {
+                $streamed = true;
+                $room = self::EXCERPT_BYTES + self::UTF8_TAIL_BYTES - strlen($received);
+
+                if ($room > 0) {
+                    $received .= substr($chunk, 0, $room);
+                }
+
+                // Acknowledge every byte so curl completes the transfer normally.
+                return strlen($chunk);
+            };
+            $curl = ($pinToVettedAddresses['curl'] ?? []) + [CURLOPT_WRITEFUNCTION => $keepLeadingBytes];
+
             $response = Http::withHeaders([
                 'X-Relay-Event-Id' => $event->id,
                 'X-Relay-Delivery-Id' => $delivery->id,
@@ -160,7 +182,7 @@ class DeliverEvent implements ShouldQueue
                 'User-Agent' => 'hook-relay/1.0',
             ])
                 ->withBody($event->payload, $contentType)
-                ->withOptions(['allow_redirects' => false] + $pinToVettedAddresses)
+                ->withOptions(['allow_redirects' => false, 'curl' => $curl])
                 ->timeout(config('hook_relay.delivery_timeout_seconds'))
                 ->post($destination->url);
 
@@ -169,7 +191,7 @@ class DeliverEvent implements ShouldQueue
                 'retryable' => true,
                 'status' => $response->status(),
                 'headers' => $this->flattenHeaders($response->headers()),
-                'body' => $this->excerpt($response->body()),
+                'body' => $this->excerpt($streamed ? $received : $response->body()),
                 'error' => null,
                 'duration_ms' => $this->elapsedMs($start),
                 'retry_after' => in_array($response->status(), self::RETRY_AFTER_STATUSES, true)
