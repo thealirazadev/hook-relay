@@ -60,8 +60,8 @@ php artisan app:create-user you@example.com   # prompts for a password
 ```
 
 The hook-relay settings (`INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`,
-`DELIVERY_MAX_ATTEMPTS`, `RETENTION_DAYS`, `DELIVERY_ALLOW_PRIVATE_NETWORKS`) live in `.env`; see
-`.env.example` for defaults.
+`DELIVERY_MAX_ATTEMPTS`, `RETENTION_DAYS`, `DELIVERY_ALLOW_PRIVATE_NETWORKS`,
+`DELIVERY_USE_ENVIRONMENT_PROXY`) live in `.env`; see `.env.example` for defaults.
 
 ## Run
 
@@ -96,6 +96,13 @@ both when saving and at delivery time.
 
 To develop against a receiver on your own machine or network, set
 `DELIVERY_ALLOW_PRIVATE_NETWORKS=true`. Leave it `false` in production.
+
+Deliveries do not use a proxy from the worker's environment (`HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`). A proxy resolves and connects to the destination itself, so the check above would
+judge only what the worker resolved, and a host that the proxy resolves to a private address would
+get through. If deliveries must leave through an egress proxy, set
+`DELIVERY_USE_ENVIRONMENT_PROXY=true`, and only with a proxy that refuses private, loopback and
+link-local addresses on its own: with it on, that protection depends on the proxy.
 
 ## Verifying forwarded deliveries
 

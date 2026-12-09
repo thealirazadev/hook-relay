@@ -152,7 +152,8 @@ class DeliverEvent implements ShouldQueue
         try {
             // Throws a ConnectionException subclass for a blocked or unresolvable
             // host, so it is recorded as a failed attempt like any refused connect.
-            $pinToVettedAddresses = app(DestinationGuard::class)->vet($destination->url);
+            $guard = app(DestinationGuard::class);
+            $pinToVettedAddresses = $guard->vet($destination->url);
 
             // Keep only the leading bytes of the response body as curl receives
             // it. Left to the client, the whole body would be buffered and then
@@ -171,7 +172,11 @@ class DeliverEvent implements ShouldQueue
                 // Acknowledge every byte so curl completes the transfer normally.
                 return strlen($chunk);
             };
-            $curl = ($pinToVettedAddresses['curl'] ?? []) + [CURLOPT_WRITEFUNCTION => $keepLeadingBytes];
+            // No proxy from the environment either, unless opted in: a proxy would resolve
+            // the destination itself and the pin above would not apply to it.
+            $curl = ($pinToVettedAddresses['curl'] ?? [])
+                + $guard->proxyCurlOptions()
+                + [CURLOPT_WRITEFUNCTION => $keepLeadingBytes];
 
             $response = Http::withHeaders([
                 'X-Relay-Event-Id' => $event->id,

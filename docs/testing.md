@@ -37,7 +37,8 @@ Feature tests:
   2xx → `delivered` + one attempt row with status/headers/excerpt/duration; failure →
   `failed` with `next_attempt_at`; exhaustion → `dead`; attempt rows accumulate; response
   excerpt capped at 2048 bytes; idempotency headers present and `X-Relay-Event-Id` stable
-  across attempts; redirects not followed.
+  across attempts; redirects not followed; environment proxies switched off in the curl options
+  unless `DELIVERY_USE_ENVIRONMENT_PROXY` opts in.
 - DLQ: view lists only `dead`; requeue resets to `pending`, keeps attempt history, fresh budget;
   requeue-all chunks.
 - Replay: single and bulk create fresh deliveries to currently routed destinations; same event

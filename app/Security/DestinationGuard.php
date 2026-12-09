@@ -22,6 +22,27 @@ class DestinationGuard
     }
 
     /**
+     * curl options that keep a delivery away from any proxy named in the worker's
+     * environment (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, which Guzzle and curl both pick
+     * up). A proxy resolves and connects to the destination itself, so the vetted
+     * addresses and the pin from vet() would not apply to it. An empty CURLOPT_PROXY
+     * turns proxying off and CURLOPT_NOPROXY "*" bypasses it for every host; both win
+     * over the proxy Guzzle would set, since curl options passed in are applied last.
+     * DELIVERY_USE_ENVIRONMENT_PROXY=true opts back in, for deployments whose egress
+     * proxy enforces its own private-address rules.
+     *
+     * @return array<int, string>
+     */
+    public function proxyCurlOptions(): array
+    {
+        if (config('hook_relay.use_environment_proxy')) {
+            return [];
+        }
+
+        return [CURLOPT_PROXY => '', CURLOPT_NOPROXY => '*'];
+    }
+
+    /**
      * Vet a destination URL and return Guzzle request options that pin the
      * connection to the vetted addresses. Returns no options when private
      * networks are allowed, leaving resolution to the HTTP client.

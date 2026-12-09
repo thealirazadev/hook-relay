@@ -46,6 +46,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Proxies from the worker environment
+    |--------------------------------------------------------------------------
+    |
+    | Deliveries ignore HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY in the
+    | worker's environment. A proxy resolves and connects to the destination
+    | itself, so the address check above would only judge what the worker
+    | resolved, not where the proxy actually connects: a host that resolves
+    | publicly for the worker but privately for the proxy would get through.
+    | Set this to true only when every delivery must leave through an egress
+    | proxy, and that proxy refuses private, loopback and link-local addresses
+    | on its own; the private-address protection then depends on it.
+    |
+    */
+
+    'use_environment_proxy' => (bool) env('DELIVERY_USE_ENVIRONMENT_PROXY', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Retention
     |--------------------------------------------------------------------------
     |

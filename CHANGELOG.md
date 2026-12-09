@@ -35,3 +35,11 @@ release has been tagged yet; everything below is currently on `main`.
 - Retention pruning of terminal events, and a per-key ingest rate limit.
 - Operator authentication with a console command to create users, throttled login, and no
   public registration.
+
+### Security
+
+- Deliveries no longer use a proxy from the worker environment (`HTTP_PROXY`,
+  `HTTPS_PROXY`, `ALL_PROXY`). The proxy resolved the destination itself, which bypassed the
+  private-address check and the pin to the vetted addresses. A deployment that must deliver
+  through an egress proxy sets `DELIVERY_USE_ENVIRONMENT_PROXY=true`, and that proxy then has
+  to refuse private addresses on its own.

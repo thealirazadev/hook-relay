@@ -373,6 +373,8 @@ Required environment variables (see `.env.example`):
 | `DELIVERY_TIMEOUT_SECONDS` | Per-attempt outbound HTTP timeout (default 10). |
 | `DELIVERY_MAX_ATTEMPTS` | Attempt cap before `dead` (default 8). |
 | `RETENTION_DAYS` | Event retention window for pruning (default 30). |
+| `DELIVERY_ALLOW_PRIVATE_NETWORKS` | Allow private, loopback and link-local destinations (default false; local development only). |
+| `DELIVERY_USE_ENVIRONMENT_PROXY` | Let deliveries use `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` from the worker environment (default false; the proxy then has to block private addresses itself). |
 
-The four `HOOK_RELAY`-specific values are read once in `config/hook_relay.php`; code reads config,
-never `env()` directly.
+The hook-relay values are read once in `config/hook_relay.php`; code reads config, never `env()`
+directly.

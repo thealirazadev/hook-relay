@@ -141,13 +141,14 @@ event is prunable only when it is older than `RETENTION_DAYS` and none of its de
 `pending`, `delivering` or `failed`. Deliveries and attempts are removed by the foreign-key cascade.
 Pruning trades old audit history for bounded storage; the window is operator-configured.
 
-## 11. Configuration stays at four values
+## 11. Configuration stays small
 
-Only `INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`, `DELIVERY_MAX_ATTEMPTS` and `RETENTION_DAYS`
-are env-backed, read once in `config/hook_relay.php`. The per-key ingest throttle is fixed at 60
-requests per minute in `AppServiceProvider` rather than exposed as a fifth setting; it exists to stop
-a runaway provider loop from flooding the database, and a deployment that needs a different ceiling
-changes it there.
+`INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`, `DELIVERY_MAX_ATTEMPTS` and `RETENTION_DAYS` are
+the operational settings, read once in `config/hook_relay.php`, next to the security switches
+`DELIVERY_ALLOW_PRIVATE_NETWORKS` and `DELIVERY_USE_ENVIRONMENT_PROXY`, whose defaults are the
+safe choice. The per-key ingest throttle is fixed at 60 requests per minute in `AppServiceProvider`
+rather than exposed as another setting; it exists to stop a runaway provider loop from flooding the
+database, and a deployment that needs a different ceiling changes it there.
 
 ## 12. A server-rendered dashboard with defensive filters
 
