@@ -375,6 +375,8 @@ Required environment variables (see `.env.example`):
 | `RETENTION_DAYS` | Event retention window for pruning (default 30). |
 | `DELIVERY_ALLOW_PRIVATE_NETWORKS` | Allow private, loopback and link-local destinations (default false; local development only). |
 | `DELIVERY_USE_ENVIRONMENT_PROXY` | Let deliveries use `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` from the worker environment (default false; the proxy then has to block private addresses itself). |
+| `GENERIC_REQUIRE_SIGNED_TIMESTAMP` | Generic sources must send `X-Timestamp` and sign `"{timestamp}.{body}"` (default false). |
+| `GENERIC_TIMESTAMP_TOLERANCE_SECONDS` | Accepted clock skew for that timestamp (default 300). |
 
 The hook-relay values are read once in `config/hook_relay.php`; code reads config, never `env()`
 directly.

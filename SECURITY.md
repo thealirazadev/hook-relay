@@ -26,7 +26,8 @@ disclosure.
 A few relevant properties of the codebase when assessing a report:
 
 - Inbound webhook signatures are verified per provider with `hash_hmac` + `hash_equals`
-  (constant-time), and Stripe timestamps are checked against a 300-second tolerance.
+  (constant-time), and Stripe timestamps are checked against a 300-second tolerance. Generic
+  sources can opt in to the same signed-timestamp check (`GENERIC_REQUIRE_SIGNED_TIMESTAMP`).
 - Deliveries are refused for private, loopback and link-local destinations, pinned to the vetted
   addresses, and do not use proxies from the worker environment unless
   `DELIVERY_USE_ENVIRONMENT_PROXY=true`.

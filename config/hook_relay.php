@@ -16,6 +16,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Generic provider: signed timestamps
+    |--------------------------------------------------------------------------
+    |
+    | The generic provider signs only the body, and dedupes on X-Event-Id, which
+    | is not signed, so a captured request can be replayed under a new id. When
+    | this is on, every generic source must also send `X-Timestamp` (Unix
+    | seconds) and sign "{timestamp}.{body}" instead of the body alone; requests
+    | whose timestamp is more than the tolerance away from now are refused with
+    | 401. Off by default, because senders that sign only the body would then
+    | be refused. It applies to every generic source at once.
+    |
+    */
+
+    'generic_require_signed_timestamp' => (bool) env('GENERIC_REQUIRE_SIGNED_TIMESTAMP', false),
+
+    'generic_timestamp_tolerance_seconds' => (int) env('GENERIC_TIMESTAMP_TOLERANCE_SECONDS', 300),
+
+    /*
+    |--------------------------------------------------------------------------
     | Delivery
     |--------------------------------------------------------------------------
     |

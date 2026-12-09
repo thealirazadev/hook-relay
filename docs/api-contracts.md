@@ -50,7 +50,7 @@ Required signature header by source provider:
 | `stripe` | `Stripe-Signature` | `t=<unix ts>,v1=<hex hmac_sha256(secret, "{t}.{body}")>`; reject if \|now − t\| > 300s; multiple `v1` entries allowed, any match passes |
 | `github` | `X-Hub-Signature-256` | `sha256=<hex hmac_sha256(secret, body)>` |
 | `shopify` | `X-Shopify-Hmac-Sha256` | `base64(raw hmac_sha256(secret, body))` |
-| `generic` | `X-Signature` | `sha256=<hex hmac_sha256(secret, body)>` |
+| `generic` | `X-Signature` | `sha256=<hex hmac_sha256(secret, body)>`; with `GENERIC_REQUIRE_SIGNED_TIMESTAMP=true`, `sha256=<hex hmac_sha256(secret, "{X-Timestamp}.{body}")>` plus `X-Timestamp: <unix seconds>`, rejected if \|now − ts\| > `GENERIC_TIMESTAMP_TOLERANCE_SECONDS` (300) |
 
 All comparisons use constant-time equality (`hash_equals`).
 

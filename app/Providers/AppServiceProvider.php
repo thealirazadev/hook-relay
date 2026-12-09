@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Security\HostResolver;
 use App\Security\SystemHostResolver;
+use App\Support\Providers\ProviderResolver;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Events\ModelsPruned;
 use Illuminate\Http\Request;
@@ -20,6 +21,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(HostResolver::class, SystemHostResolver::class);
+
+        $this->app->bind(ProviderResolver::class, fn () => new ProviderResolver(
+            (bool) config('hook_relay.generic_require_signed_timestamp'),
+            (int) config('hook_relay.generic_timestamp_tolerance_seconds'),
+        ));
     }
 
     /**

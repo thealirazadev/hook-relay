@@ -35,6 +35,10 @@ release has been tagged yet; everything below is currently on `main`.
 - Retention pruning of terminal events, and a per-key ingest rate limit.
 - Operator authentication with a console command to create users, throttled login, and no
   public registration.
+- Opt-in replay protection for generic sources: with `GENERIC_REQUIRE_SIGNED_TIMESTAMP=true`
+  a generic sender signs `"{X-Timestamp}.{body}"`, and requests outside
+  `GENERIC_TIMESTAMP_TOLERANCE_SECONDS` (300 by default) are refused with 401. Off by
+  default, so senders that sign the body alone keep working.
 
 ### Security
 

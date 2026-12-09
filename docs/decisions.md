@@ -29,6 +29,15 @@ and accepts the header when any of several `v1` signatures matches, which is how
 a secret rotation. A header with a timestamp but no signature, or a non-numeric timestamp, is
 rejected rather than partially trusted.
 
+The generic scheme signs the body only, and its `X-Event-Id` is not signed, so a captured request
+could be replayed under a new id and pass deduplication. `GENERIC_REQUIRE_SIGNED_TIMESTAMP=true`
+adds the Stripe construction to it: the sender sends `X-Timestamp` in Unix seconds and signs
+`"{timestamp}.{body}"`, and a timestamp more than `GENERIC_TIMESTAMP_TOLERANCE_SECONDS` (300 by
+default) from now is refused. Only digits are accepted, so the value checked is exactly the text
+that was signed. It is opt-in and global rather than per source, because turning it on refuses
+every sender that still signs the body alone; a per-source switch would need a schema change for a
+setting most deployments set once.
+
 ## 3. Deduplication by provider event id, with a body-hash fallback
 
 Idempotency is a unique index on `(source_id, dedupe_key)`. The key is the provider's own event id
@@ -145,10 +154,11 @@ Pruning trades old audit history for bounded storage; the window is operator-con
 
 `INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`, `DELIVERY_MAX_ATTEMPTS` and `RETENTION_DAYS` are
 the operational settings, read once in `config/hook_relay.php`, next to the security switches
-`DELIVERY_ALLOW_PRIVATE_NETWORKS` and `DELIVERY_USE_ENVIRONMENT_PROXY`, whose defaults are the
-safe choice. The per-key ingest throttle is fixed at 60 requests per minute in `AppServiceProvider`
-rather than exposed as another setting; it exists to stop a runaway provider loop from flooding the
-database, and a deployment that needs a different ceiling changes it there.
+`DELIVERY_ALLOW_PRIVATE_NETWORKS`, `DELIVERY_USE_ENVIRONMENT_PROXY` and
+`GENERIC_REQUIRE_SIGNED_TIMESTAMP` (with its tolerance), whose defaults are the safe choice. The
+per-key ingest throttle is fixed at 60 requests per minute in `AppServiceProvider` rather than
+exposed as another setting; it exists to stop a runaway provider loop from flooding the database,
+and a deployment that needs a different ceiling changes it there.
 
 ## 12. A server-rendered dashboard with defensive filters
 

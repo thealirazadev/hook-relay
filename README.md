@@ -61,7 +61,8 @@ php artisan app:create-user you@example.com   # prompts for a password
 
 The hook-relay settings (`INGEST_MAX_BODY_KB`, `DELIVERY_TIMEOUT_SECONDS`,
 `DELIVERY_MAX_ATTEMPTS`, `RETENTION_DAYS`, `DELIVERY_ALLOW_PRIVATE_NETWORKS`,
-`DELIVERY_USE_ENVIRONMENT_PROXY`) live in `.env`; see `.env.example` for defaults.
+`DELIVERY_USE_ENVIRONMENT_PROXY`, `GENERIC_REQUIRE_SIGNED_TIMESTAMP`,
+`GENERIC_TIMESTAMP_TOLERANCE_SECONDS`) live in `.env`; see `.env.example` for defaults.
 
 ## Run
 
@@ -103,6 +104,17 @@ judge only what the worker resolved, and a host that the proxy resolves to a pri
 get through. If deliveries must leave through an egress proxy, set
 `DELIVERY_USE_ENVIRONMENT_PROXY=true`, and only with a proxy that refuses private, loopback and
 link-local addresses on its own: with it on, that protection depends on the proxy.
+
+## Generic sources and replay
+
+A generic source signs the body only (`X-Signature: sha256=<hex hmac_sha256(secret, body)>`) and is
+deduplicated on its optional `X-Event-Id`, which is not signed. Anyone who captures one request can
+send it again under a new event id, and it is accepted as a new event. To close that, set
+`GENERIC_REQUIRE_SIGNED_TIMESTAMP=true`: every generic sender must then send `X-Timestamp` (Unix
+seconds) and sign `"{timestamp}.{body}"` instead, and a request whose timestamp is more than
+`GENERIC_TIMESTAMP_TOLERANCE_SECONDS` (300 by default) from the relay's clock is refused with 401.
+A replay is then limited to that window. The setting is off by default and applies to every generic
+source, because a sender still signing the body alone would be refused; update the senders first.
 
 ## Verifying forwarded deliveries
 
