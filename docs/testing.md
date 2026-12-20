@@ -49,7 +49,8 @@ Feature tests:
 - Ingest throttle: 429 envelope per key; other keys unaffected.
 - Generic signed timestamps: off by default (body-only signatures accepted); when on, accepted
   inside the tolerance window, refused outside it, with a changed timestamp, a body-only
-  signature, or a missing or malformed timestamp, and a replay under a new event id refused.
+  signature, or a missing or malformed timestamp, and a replay under a new event id refused once
+  the window has passed.
 - Envelope shape: every ingest success and error response matches `docs/api-contracts.md`
   exactly.
 

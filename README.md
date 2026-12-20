@@ -109,7 +109,7 @@ link-local addresses on its own: with it on, that protection depends on the prox
 
 A generic source signs the body only (`X-Signature: sha256=<hex hmac_sha256(secret, body)>`) and is
 deduplicated on its optional `X-Event-Id`, which is not signed. Anyone who captures one request can
-send it again under a new event id, and it is accepted as a new event. To close that, set
+send it again under a new event id, and it is accepted as a new event. To bound that, set
 `GENERIC_REQUIRE_SIGNED_TIMESTAMP=true`: every generic sender must then send `X-Timestamp` (Unix
 seconds) and sign `"{timestamp}.{body}"` instead, and a request whose timestamp is more than
 `GENERIC_TIMESTAMP_TOLERANCE_SECONDS` (300 by default) from the relay's clock is refused with 401.
