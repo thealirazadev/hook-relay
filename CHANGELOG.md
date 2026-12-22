@@ -40,6 +40,15 @@ release has been tagged yet; everything below is currently on `main`.
   `GENERIC_TIMESTAMP_TOLERANCE_SECONDS` (300 by default) are refused with 401. Off by
   default, so senders that sign the body alone keep working.
 
+### Fixed
+
+- A source name containing a control character (a line break posted to the form) made every
+  delivery from that source throw before sending, with no attempt recorded. Delivery now replaces
+  control characters in `X-Relay-Source` with a space, and the source forms refuse them.
+- The dashboard, event and delivery screens show the name of a deleted (soft-deleted) source or
+  destination again instead of a dash, as the DLQ page already did.
+- CI now runs the suite on MySQL 8, the production database, as well as SQLite.
+
 ### Security
 
 - Deliveries no longer use a proxy from the worker environment (`HTTP_PROXY`,
