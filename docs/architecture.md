@@ -291,7 +291,7 @@ recipe.
 | dedupe_key | string(191) | provider event id, hashed to `sha256:<hex>` when longer than the column; else `sha256:<hex of body>` |
 | event_type | string, nullable | Stripe `type` / `X-GitHub-Event` / `X-Shopify-Topic`; null for generic |
 | headers | json | request headers minus denylist (authorization, cookie, proxy headers) |
-| payload | longText | raw request body, verbatim; capped by `INGEST_MAX_BODY_KB` |
+| payload | longText (LONGBLOB on MySQL) | raw request body, byte for byte, whatever its encoding; capped by `INGEST_MAX_BODY_KB` |
 | content_type | string, nullable | echoed on forwarded requests |
 | received_at | datetime | |
 | created_at | datetime | no updated_at; events are immutable |

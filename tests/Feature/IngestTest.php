@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Source;
+use App\Models\User;
 use App\Models\WebhookEvent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -302,4 +303,22 @@ it('stores an event whose headers carry bytes that are not UTF-8', function () {
         'X-Signature' => genericSignature($body, 'gen'),
         'X-Event-Id' => "evt-\xFF\xFE",
     ])->assertOk()->assertJsonPath('data.duplicate', true);
+});
+
+it('stores a body that is not UTF-8 byte for byte', function () {
+    // The signature covers these exact bytes, so they cannot be scrubbed; a
+    // text column on strict MySQL refused them and the ingest answered 500.
+    $source = Source::factory()->provider('generic')->create(['signing_secret' => 'gen']);
+    $body = "caf\xE9 \xFF\x00 latin-1 and binary";
+
+    postIngest($source->ingest_key, $body, [
+        'Content-Type' => 'application/octet-stream',
+        'X-Signature' => genericSignature($body, 'gen'),
+    ])->assertOk();
+
+    $event = WebhookEvent::sole();
+    expect($event->payload)->toBe($body);
+
+    // The event page still renders it.
+    $this->actingAs(User::factory()->create())->get("/events/{$event->id}")->assertOk();
 });
