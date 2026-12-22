@@ -42,7 +42,8 @@ it('counts every delivery status in a single query, zero-filling empty ones', fu
 
     $deliveryQueries = 0;
     DB::listen(function ($query) use (&$deliveryQueries) {
-        if (str_contains($query->sql, 'from "deliveries"')) {
+        // Identifier quotes differ by driver (" on SQLite, ` on MySQL).
+        if (str_contains(str_replace(['"', '`'], '', $query->sql), 'from deliveries ')) {
             $deliveryQueries++;
         }
     });
