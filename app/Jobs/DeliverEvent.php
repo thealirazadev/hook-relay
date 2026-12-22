@@ -141,7 +141,14 @@ class DeliverEvent implements ShouldQueue
     {
         $event = $delivery->event;
         $destination = $delivery->destination()->withTrashed()->first();
-        $sourceName = $event->source()->withTrashed()->first()?->name ?? '';
+        // Control characters (a line break in a name saved by a crafted post)
+        // are not allowed in a header value; left in, the HTTP client throws
+        // before sending and every delivery from the source dies unrecorded.
+        $sourceName = trim((string) preg_replace(
+            '/[\x00-\x1F\x7F]+/',
+            ' ',
+            $event->source()->withTrashed()->first()?->name ?? '',
+        ));
         $contentType = $event->content_type ?: 'application/json';
 
         $timestamp = now()->getTimestamp();

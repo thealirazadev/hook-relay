@@ -111,3 +111,19 @@ it('soft deletes a source and keeps it out of default queries', function () {
     expect(Source::count())->toBe(0);
     expect(Source::withTrashed()->count())->toBe(1);
 });
+
+it('refuses a source name with control characters, since it is sent as a header', function () {
+    $this->post('/sources', [
+        'name' => "Acme\r\nX-Injected: 1",
+        'provider' => 'generic',
+        'signing_secret' => 'secret',
+    ])->assertSessionHasErrors('name');
+
+    $source = Source::factory()->create(['name' => 'Acme']);
+
+    $this->put("/sources/{$source->id}", ['name' => "Acme\nCorp"])
+        ->assertSessionHasErrors('name');
+
+    expect(Source::count())->toBe(1);
+    expect($source->refresh()->name)->toBe('Acme');
+});

@@ -26,7 +26,7 @@ class UpdateSourceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', 'not_regex:/[\x00-\x1F\x7F]/'],
             'signing_secret' => ['nullable', 'string', 'max:4096'],
             'active' => ['boolean'],
             'destination_ids' => ['array'],

@@ -206,3 +206,16 @@ it('records a response whose body and headers are not valid UTF-8', function () 
     expect(mb_check_encoding($attempt->response_headers['x-legacy'], 'UTF-8'))->toBeTrue();
     expect($attempt->response_headers['x-legacy'])->toStartWith('caf');
 });
+
+it('delivers when the source name holds characters a header cannot carry', function () {
+    Http::fake(['*' => Http::response('ok', 200)]);
+    $delivery = makeDelivery();
+    // A name posted with a line break (the form field is single-line, a crafted
+    // post is not) must not make every delivery from the source throw.
+    $delivery->event->source->forceFill(['name' => "Acme\r\nCorp\x00"])->save();
+
+    runJob($delivery);
+
+    expect($delivery->refresh()->status)->toBe(Delivery::STATUS_DELIVERED);
+    Http::assertSent(fn ($request) => $request->hasHeader('X-Relay-Source', 'Acme Corp'));
+});
