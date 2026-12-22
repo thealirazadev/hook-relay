@@ -144,3 +144,33 @@ it('uses the response backoff schedule for errored attempts', function () {
 
     expect($job->backoff())->toBe([30, 60, 120, 240, 480, 960, 1920]);
 });
+
+it('keeps every queue from handing a running attempt to a second worker', function (string $connection) {
+    expect(config("queue.connections.{$connection}.retry_after"))
+        ->toBeGreaterThan(DeliverEvent::staleClaimSeconds());
+})->with(['database', 'redis', 'beanstalkd']);
+
+it('raises the default retry_after along with a long delivery timeout', function () {
+    $saved = [$_SERVER['DELIVERY_TIMEOUT_SECONDS'] ?? null, $_ENV['DELIVERY_TIMEOUT_SECONDS'] ?? null];
+    $_SERVER['DELIVERY_TIMEOUT_SECONDS'] = $_ENV['DELIVERY_TIMEOUT_SECONDS'] = '120';
+
+    try {
+        // Evaluate the config file as it would be read on boot with that setting.
+        $queue = require config_path('queue.php');
+    } finally {
+        $restore = function (array &$bag, ?string $value): void {
+            if ($value === null) {
+                unset($bag['DELIVERY_TIMEOUT_SECONDS']);
+            } else {
+                $bag['DELIVERY_TIMEOUT_SECONDS'] = $value;
+            }
+        };
+        $restore($_SERVER, $saved[0]);
+        $restore($_ENV, $saved[1]);
+    }
+
+    // 120 s per request plus 15 s of headroom is the job's own timeout.
+    foreach (['database', 'redis', 'beanstalkd'] as $connection) {
+        expect($queue['connections'][$connection]['retry_after'])->toBe(150);
+    }
+});
