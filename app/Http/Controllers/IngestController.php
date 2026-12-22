@@ -117,17 +117,24 @@ class IngestController extends Controller
             return 'sha256:'.hash('sha256', $body);
         }
 
-        if (mb_strlen($providerEventId) > self::DEDUPE_KEY_MAX) {
+        // An id that is not valid UTF-8 cannot be stored in the utf8mb4 column
+        // on strict MySQL; hashing it keeps it distinct and deterministic.
+        if (! mb_check_encoding($providerEventId, 'UTF-8') || mb_strlen($providerEventId) > self::DEDUPE_KEY_MAX) {
             return 'sha256:'.hash('sha256', $providerEventId);
         }
 
         return $providerEventId;
     }
 
-    /** Cap a request-derived string so it fits its storage column on strict MySQL. */
+    /**
+     * Fit a request-derived string to its storage column on strict MySQL: cut
+     * to the column width, and with bytes that are not valid UTF-8 (header
+     * values need not be) replaced, since a utf8mb4 column refuses them and
+     * the whole event would fail to save.
+     */
     private function cap(?string $value): ?string
     {
-        return $value === null ? null : mb_substr($value, 0, self::STRING_COLUMN_MAX);
+        return $value === null ? null : mb_substr(mb_scrub($value, 'UTF-8'), 0, self::STRING_COLUMN_MAX);
     }
 
     private function accepted(string $eventId, bool $duplicate): JsonResponse

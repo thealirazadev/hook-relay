@@ -279,3 +279,27 @@ it('logs structured ingest events', function () {
     postIngest($source->ingest_key, '{"a":2}', ['X-Signature' => 'sha256=bad'])->assertStatus(401);
     Log::shouldHaveReceived('warning')->withArgs(fn ($event) => $event === 'ingest.signature_failed')->once();
 });
+
+it('stores an event whose headers carry bytes that are not UTF-8', function () {
+    // Header values need not be UTF-8; strict MySQL refuses such bytes in a
+    // utf8mb4 column, which used to fail the whole ingest with a 500.
+    $source = Source::factory()->provider('generic')->create(['signing_secret' => 'gen']);
+    $body = '{"a":1}';
+
+    postIngest($source->ingest_key, $body, [
+        'Content-Type' => "application/json; charset=\xE9",
+        'X-Signature' => genericSignature($body, 'gen'),
+        'X-Event-Id' => "evt-\xFF\xFE",
+    ])->assertOk();
+
+    $event = WebhookEvent::sole();
+    expect(mb_check_encoding($event->provider_event_id, 'UTF-8'))->toBeTrue();
+    expect(mb_check_encoding($event->content_type, 'UTF-8'))->toBeTrue();
+    expect($event->dedupe_key)->toBe('sha256:'.hash('sha256', "evt-\xFF\xFE"));
+
+    // The same id again is still recognised as a duplicate.
+    postIngest($source->ingest_key, $body, [
+        'X-Signature' => genericSignature($body, 'gen'),
+        'X-Event-Id' => "evt-\xFF\xFE",
+    ])->assertOk()->assertJsonPath('data.duplicate', true);
+});
