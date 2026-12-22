@@ -6,6 +6,8 @@ use App\Models\Destination;
 use App\Models\Source;
 use App\Models\WebhookEvent;
 use App\Support\DeliverySigner;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 function claimDelivery(array $deliveryOverrides = [], array $eventOverrides = []): Delivery
@@ -103,11 +105,42 @@ it('gives up its claim when an attempt throws, so the retried job can send', fun
     expect($delivery->attempt_count)->toBe(1);
     Http::assertNothingSent();
 
-    // The queue hands the job out again straight away; it must not be skipped as in flight.
+    // The queue hands the job out again after its backoff; it must not be skipped as in flight.
     runClaimJob($delivery, attempts: 2);
 
     Http::assertSentCount(1);
     $delivery->refresh();
     expect($delivery->status)->toBe(Delivery::STATUS_DELIVERED);
     expect($delivery->attempt_count)->toBe(2);
+});
+
+it('backs off before retrying an attempt that threw', function () {
+    Carbon::setTestNow('2026-12-22 12:00:00');
+    config(['queue.default' => 'database']);
+    $delivery = claimDelivery();
+
+    $signer = Mockery::mock(DeliverySigner::class);
+    $signer->shouldReceive('sign')->andThrow(new RuntimeException('database went away'));
+    app()->instance(DeliverySigner::class, $signer);
+
+    DeliverEvent::dispatch($delivery);
+    $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0]);
+
+    // The worker released the job with the first backoff step rather than at
+    // once, and the delivery says when it will be tried again.
+    $job = DB::table('jobs')->sole();
+    expect($job->attempts)->toBe(1);
+    expect($job->available_at)->toBe(now()->addSeconds(30)->getTimestamp());
+
+    $delivery->refresh();
+    expect($delivery->status)->toBe(Delivery::STATUS_FAILED);
+    expect($delivery->next_attempt_at->getTimestamp())->toBe(now()->addSeconds(30)->getTimestamp());
+
+    Carbon::setTestNow();
+});
+
+it('uses the response backoff schedule for errored attempts', function () {
+    $job = new DeliverEvent(claimDelivery(['max_attempts' => 8]));
+
+    expect($job->backoff())->toBe([30, 60, 120, 240, 480, 960, 1920]);
 });

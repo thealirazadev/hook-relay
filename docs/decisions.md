@@ -87,9 +87,10 @@ with the event but never forwarded.
 Each attempt first claims the delivery by moving it to `delivering` in one conditional UPDATE, so
 two copies of the job never send at once. If anything throws between the claim and the delivery's
 next state (a database error while recording the attempt, say), the job hands the claim back by
-setting the delivery to `failed` before rethrowing. The queue retries such a job immediately, and a
-claim left in place would make that retry skip the delivery as in flight, stranding it in
-`delivering` with no job behind it.
+setting the delivery to `failed` before rethrowing. The queue retries such a job after the same
+exponential schedule a failed response gets (`DeliverEvent::backoff()`, unjittered), so a short
+database outage does not use up the attempt budget within seconds, and a claim left in place would
+make that retry skip the delivery as in flight, stranding it in `delivering` with no job behind it.
 
 The queue uses the `database` driver rather than Redis. Throughput is lower, but a self-hosted relay
 handles hundreds of events per minute rather than thousands per second, and a single PHP plus

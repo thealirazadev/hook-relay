@@ -72,10 +72,37 @@ class DeliverEvent implements ShouldQueue
         try {
             $this->attempt($delivery);
         } catch (Throwable $e) {
-            $this->releaseClaim($delivery);
+            $this->releaseClaim($delivery, $this->retryDelayAfterError());
 
             throw $e;
         }
+    }
+
+    /**
+     * Seconds the queue waits before retrying a job whose attempt threw (a
+     * database error, say), indexed by attempt: the same exponential schedule
+     * as a failed response, without jitter so the delivery's next_attempt_at
+     * can show the exact time. Without it the queue retried at once, and a
+     * short outage used up the whole attempt budget within seconds.
+     *
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        $backoff = app(Backoff::class);
+
+        return array_map(
+            fn (int $attempt): int => $backoff->base($attempt),
+            range(1, max(1, $this->tries - 1)),
+        );
+    }
+
+    /** The backoff() entry the queue will use for the current attempt. */
+    private function retryDelayAfterError(): int
+    {
+        $delays = $this->backoff();
+
+        return $delays[min(max(0, $this->attempts() - 1), count($delays) - 1)];
     }
 
     /**
@@ -226,18 +253,19 @@ class DeliverEvent implements ShouldQueue
 
     /**
      * Hand back the `delivering` claim after an attempt threw before the
-     * delivery reached its next state. The queue retries the job at once, and
-     * a claim left in place would make that retry skip the delivery as in
-     * flight and finish, leaving it stuck in `delivering` with no job behind it.
+     * delivery reached its next state. The queue retries the job after
+     * backoff(), and a claim left in place would make that retry skip the
+     * delivery as in flight and finish, leaving it stuck in `delivering` with
+     * no job behind it.
      */
-    private function releaseClaim(Delivery $delivery): void
+    private function releaseClaim(Delivery $delivery, int $retryInSeconds): void
     {
         $released = Delivery::query()
             ->whereKey($delivery->getKey())
             ->where('status', Delivery::STATUS_DELIVERING)
             ->update([
                 'status' => Delivery::STATUS_FAILED,
-                'next_attempt_at' => now(),
+                'next_attempt_at' => now()->addSeconds($retryInSeconds),
                 'updated_at' => now(),
             ]);
 
