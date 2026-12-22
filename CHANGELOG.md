@@ -48,6 +48,11 @@ release has been tagged yet; everything below is currently on `main`.
 - The dashboard, event and delivery screens show the name of a deleted (soft-deleted) source or
   destination again instead of a dash, as the DLQ page already did.
 - CI now runs the suite on MySQL 8, the production database, as well as SQLite.
+- A delivery attempt that threw (a database error while recording it, say) was retried at once,
+  so a short outage used up all attempts within seconds. Such retries now follow the same
+  exponential backoff as a failed response.
+- The queue `retry_after` defaults now stay above `DELIVERY_TIMEOUT_SECONDS` plus 15 s, so raising
+  the delivery timeout past 75 s no longer hands a running attempt to a second worker.
 
 ### Security
 
