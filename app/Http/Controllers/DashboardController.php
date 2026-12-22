@@ -20,7 +20,7 @@ class DashboardController extends Controller
         $counts = collect(Delivery::STATUSES)
             ->mapWithKeys(fn (string $status) => [$status => (int) ($grouped[$status] ?? 0)]);
 
-        $recentEvents = WebhookEvent::with('source')
+        $recentEvents = WebhookEvent::with(['source' => fn ($query) => $query->withTrashed()])
             ->latest('received_at')
             ->limit(10)
             ->get();

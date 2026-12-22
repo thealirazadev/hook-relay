@@ -12,7 +12,10 @@ class DlqController extends Controller
     public function index(): View
     {
         $deliveries = Delivery::where('status', Delivery::STATUS_DEAD)
-            ->with(['destination' => fn ($query) => $query->withTrashed(), 'event.source'])
+            ->with([
+                'destination' => fn ($query) => $query->withTrashed(),
+                'event.source' => fn ($query) => $query->withTrashed(),
+            ])
             ->latest('updated_at')
             ->paginate(25);
 

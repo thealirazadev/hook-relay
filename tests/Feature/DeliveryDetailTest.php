@@ -2,7 +2,10 @@
 
 use App\Models\Delivery;
 use App\Models\DeliveryAttempt;
+use App\Models\Destination;
+use App\Models\Source;
 use App\Models\User;
+use App\Models\WebhookEvent;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -28,4 +31,22 @@ it('shows a connection error on a failed attempt', function () {
     $this->get('/deliveries/'.$delivery->id)
         ->assertOk()
         ->assertSee('Connection refused');
+});
+
+it('still names a deleted source and destination in the delivery and event history', function () {
+    $source = Source::factory()->create(['name' => 'Retired shop']);
+    $destination = Destination::factory()->create(['name' => 'Old billing service']);
+    $event = WebhookEvent::factory()->for($source)->create();
+    $delivery = Delivery::factory()->for($event, 'event')->delivered()->create(['destination_id' => $destination->id]);
+
+    $source->delete();
+    $destination->delete();
+
+    foreach (['/deliveries', '/deliveries/'.$delivery->id, '/events/'.$event->id] as $page) {
+        $this->get($page)->assertOk()->assertSee('Old billing service');
+    }
+
+    foreach (['/', '/events', '/deliveries', '/deliveries/'.$delivery->id, '/events/'.$event->id] as $page) {
+        $this->get($page)->assertOk()->assertSee('Retired shop');
+    }
 });

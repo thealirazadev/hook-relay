@@ -28,7 +28,7 @@ class EventController extends Controller
             'q' => $this->filterValue($request, 'q'),
         ];
 
-        $query = WebhookEvent::query()->with('source')->latest('received_at');
+        $query = WebhookEvent::query()->with(['source' => fn ($query) => $query->withTrashed()])->latest('received_at');
 
         if (is_numeric($filters['source_id'])) {
             $query->where('source_id', (int) $filters['source_id']);
@@ -65,7 +65,10 @@ class EventController extends Controller
 
     public function show(WebhookEvent $event): View
     {
-        $event->load(['source', 'deliveries.destination']);
+        $event->load([
+            'source' => fn ($query) => $query->withTrashed(),
+            'deliveries.destination' => fn ($query) => $query->withTrashed(),
+        ]);
 
         return view('events.show', ['event' => $event]);
     }
