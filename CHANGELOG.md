@@ -53,6 +53,9 @@ release has been tagged yet; everything below is currently on `main`.
   exponential backoff as a failed response.
 - The queue `retry_after` defaults now stay above `DELIVERY_TIMEOUT_SECONDS` plus 15 s, so raising
   the delivery timeout past 75 s no longer hands a running attempt to a second worker.
+- On MySQL, a webhook whose body or headers were not valid UTF-8 failed to store and the ingest
+  answered 500, so the provider retried an event that could never be saved. Header-derived
+  values are now scrubbed, and a new migration stores the payload as `LONGBLOB`, byte for byte.
 
 ### Security
 
